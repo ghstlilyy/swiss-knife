@@ -389,6 +389,7 @@ struct ContentView: View {
                 recomputeEnginesAsync()
             }
             .compatibleOnChange(of: selectedExploitRaw) { oldValue, newValue in
+                ExploitLog.info("Swiss Knife", "Выбран движок: \(newValue).", category: .app)
                 if oldValue == ExploitEngine.kfd.rawValue, newValue != oldValue {
                     KFDEngine.shutdown()
                     kfdReady = false
@@ -438,6 +439,11 @@ struct ContentView: View {
 
             let availableEngines = engines
             let finalEngines = forceUnlockAll ? ExploitEngine.allCases : availableEngines
+            ExploitLog.info(
+                "Swiss Knife",
+                "Проверка движков завершена: доступно \(availableEngines.map(\.rawValue).joined(separator: ", ")); показано \(finalEngines.map(\.rawValue).joined(separator: ", ")).",
+                category: .app
+            )
 
             DispatchQueue.main.async {
                 self.hasAppGroup = appGroupAvailable
@@ -657,13 +663,17 @@ struct ContentView: View {
     }
 
     private func startExploitManually() {
-        guard !isdebugged() else { return }
+        guard !isdebugged() else {
+            ExploitLog.warning("DarkSword", "Запуск заблокирован: приложение под отладчиком.")
+            return
+        }
         let isReady = (mgr.vfsready && mgr.sbxready) || mgr.dsready
         if isReady {
             if mgr.dsready { handleKernelReady() }
             return
         }
         guard !mgr.dsrunning else { return }
+        ExploitLog.info("DarkSword", "Ручной запуск эксплойта из главного экрана.")
         DispatchQueue.global(qos: .userInitiated).async {
             offsets_init()
             DispatchQueue.main.async { self.mgr.run() }
@@ -759,6 +769,7 @@ struct ContentView: View {
         guard !hotd0gBusy, !hotd0gReady else { return }
         hotd0gBusy = true
         hotd0gErrorMessage = nil
+        ExploitLog.info("hotd0g", "Ручной запуск hotd0g из главного экрана.")
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try Hotd0gEngine.prepare()
@@ -768,6 +779,7 @@ struct ContentView: View {
                 }
             } catch {
                 let message = error.localizedDescription
+                ExploitLog.error("hotd0g", "Запуск не удался: \(message)")
                 DispatchQueue.main.async {
                     self.hotd0gReady = false
                     self.hotd0gBusy = false
@@ -813,6 +825,7 @@ struct ContentView: View {
         guard kfdSupported, !kfdBusy, !kfdReady else { return }
         kfdBusy = true
         kfdErrorMessage = nil
+        ExploitLog.info("KFD", "Ручной запуск KFD из главного экрана.")
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try KFDEngine.prepare()
@@ -822,6 +835,7 @@ struct ContentView: View {
                 }
             } catch {
                 let message = error.localizedDescription
+                ExploitLog.error("KFD", "Запуск не удался: \(message)")
                 DispatchQueue.main.async {
                     self.kfdReady = false
                     self.kfdBusy = false
@@ -835,6 +849,7 @@ struct ContentView: View {
         guard !kfdBusy else { return }
         kfdBusy = true
         kfdErrorMessage = nil
+        ExploitLog.info("KFD", "Остановка KFD из главного экрана.")
         DispatchQueue.global(qos: .userInitiated).async {
             KFDEngine.shutdown()
             DispatchQueue.main.async {

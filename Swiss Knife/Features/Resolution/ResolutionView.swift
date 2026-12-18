@@ -30,6 +30,7 @@ struct ResolutionView: View {
     @State private var countdownAction: ResolutionRiskAction?
     @State private var countdownRemaining = 0
     @State private var countdownDeadline: Date?
+    @State private var showCopiedRecoveryAlert = false
 
     private let countdownTicker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
@@ -80,9 +81,16 @@ struct ResolutionView: View {
         return target != (savedSize ?? native)
     }
 
-    private var hasAspectRatioWarning: Bool {
-        guard let row = targetDisplay else { return false }
-        return abs(row.ratio / nativeDisplay.ratio - 1) > 0.005
+    /// Проверка безопасности: несовместимое соотношение сторон или слишком
+    /// большая площадь кадра — главные причины чёрного экрана после respring.
+    private var targetSafetyError: ResolutionManagerError? {
+        guard let size = targetSize else { return nil }
+        return ResolutionManager.safetyError(
+            width: size.width,
+            height: size.height,
+            nativeWidth: native.width,
+            nativeHeight: native.height
+        )
     }
 
     private var isCountingDown: Bool {
@@ -97,6 +105,7 @@ struct ResolutionView: View {
             pixelsSection
             progressSection
             actionsSection
+            recoverySection
         }
         .navigationTitle(L("Разрешение экрана"))
         .navigationBarTitleDisplayMode(.inline)
@@ -127,6 +136,11 @@ struct ResolutionView: View {
             }
         } message: {
             Text(L("Подумайте, стоит ли рисковать вашими данными. Вы делаете это на свой страх и риск. В случае чёрного экрана: если ваша iOS 27 или выше — зайдите в режим восстановления (Recovery) и сбросьте устройство до заводских настроек. Если версия ниже — сбрасывайте через компьютер, но вам придётся обновиться до последней iOS. При проблемах мы постараемся помочь, но, возможно, не сможем."))
+        }
+        .alert(L("Ссылка скопирована"), isPresented: $showCopiedRecoveryAlert) {
+            Button(L("OK"), role: .cancel) {}
+        } message: {
+            Text(L("swissknife://recover-resolution"))
         }
         .onReceive(countdownTicker) { _ in
             guard let action = countdownAction, let deadline = countdownDeadline else { return }
@@ -215,8 +229,14 @@ struct ResolutionView: View {
         } header: {
             Text(L("Пиксели"))
         } footer: {
-            if targetDisplay == nil {
+            if let issue = targetSafetyError {
+                Text(issue.localizedDescription)
+                    .foregroundColor(.red)
+            } else if targetDisplay == nil {
                 Text(L("Ширина 320–4096 px · Высота 480–4096 px"))
+            } else {
+                Text(L("Допустимы только разрешения с соотношением сторон экрана и в безопасных пределах по количеству пикселей."))
+                    .foregroundColor(.secondary)
             }
         }
     }
@@ -284,7 +304,7 @@ struct ResolutionView: View {
                     isEmphasized: true
                 )
             }
-            .disabled(!isConnected || targetSize == nil || isBusy || isCountingDown)
+            .disabled(!isConnected || targetSize == nil || targetSafetyError != nil || isBusy || isCountingDown)
 
             Button {
                 requestRiskAction(.reset)
@@ -306,6 +326,26 @@ struct ResolutionView: View {
             } else {
                 Text(L("Вы делаете это на свой страх и риск. Подумайте, стоит ли рисковать вашими данными: при чёрном экране может потребоваться сброс устройства."))
             }
+        }
+    }
+
+    private var recoverySection: some View {
+        Section {
+            Button {
+                UIPasteboard.general.string = "swissknife://recover-resolution"
+                showCopiedRecoveryAlert = true
+            } label: {
+                Label(L("Скопировать ссылку восстановления"), systemImage: "doc.on.doc")
+            }
+            Button(role: .destructive) {
+                ResolutionRecoveryController.shared.recoverNow(reason: "кнопка в настройках разрешения")
+            } label: {
+                Label(L("Аварийно вернуть исходное разрешение"), systemImage: "arrow.counterclockwise.circle")
+            }
+        } header: {
+            Text(L("Восстановление при чёрном экране"))
+        } footer: {
+            Text(L("Если после применения экран стал чёрным, снова запустите Swiss Knife (например, через Siri: «Открыть Swiss Knife») — приложение автоматически вернёт исходное разрешение через 20 секунд даже без нажатий. Также можно открыть ссылку swissknife://recover-resolution через Быстрые команды (Siri) или передать аргумент запуска -recover-resolution."))
         }
     }
 
@@ -355,14 +395,39 @@ struct ResolutionView: View {
 
     private func requestRiskAction(_ action: ResolutionRiskAction) {
         guard ensureConnected(), !isBusy, !isCountingDown else { return }
-        if action == .apply && targetSize == nil { return }
+        if action == .apply {
+            guard let size = targetSize else { return }
+            if let safety = ResolutionManager.safetyError(
+                width: size.width,
+                height: size.height,
+                nativeWidth: native.width,
+                nativeHeight: native.height
+            ) {
+                alertMessage = nil
+                progressSuccess = false
+                pendingRiskAction = nil
+                showingRiskWarning = false
+                DispatchQueue.main.async {
+                    self.alertMessage = safety.localizedDescription
+                }
+                return
+            }
+        }
         pendingRiskAction = action
         showingRiskWarning = true
     }
 
     private func startCountdown(for action: ResolutionRiskAction) {
         guard ensureConnected(), !isBusy, !isCountingDown else { return }
-        if action == .apply && targetSize == nil { return }
+        if action == .apply {
+            guard let size = targetSize,
+                  ResolutionManager.safetyError(
+                      width: size.width,
+                      height: size.height,
+                      nativeWidth: native.width,
+                      nativeHeight: native.height
+                  ) == nil else { return }
+        }
         alertMessage = nil
         progressSuccess = false
         countdownRemaining = 10
@@ -408,6 +473,15 @@ struct ResolutionView: View {
 
     private func applyChanges() {
         guard ensureConnected(), let size = targetSize, !isBusy else { return }
+        if let safety = ResolutionManager.safetyError(
+            width: size.width,
+            height: size.height,
+            nativeWidth: native.width,
+            nativeHeight: native.height
+        ) {
+            alertMessage = safety.localizedDescription
+            return
+        }
 
         isBusy = true
         isApplying = true
@@ -423,6 +497,7 @@ struct ResolutionView: View {
                     isConnected = ResolutionManager.isReady
                     progressSuccess = true
                     DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                        ResolutionManager.shared.markRespringRequested()
                         mgr.respring()
                     }
                 }
