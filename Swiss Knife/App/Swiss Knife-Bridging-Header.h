@@ -52,6 +52,10 @@ CFTypeRef _Nullable SecTaskCopyValueForEntitlement(SecTaskRef _Nonnull task, CFS
 
 
 
+// Sends a malformed legacy XPC message to a launchd service, crashing it so
+// launchd respawns a fresh instance (helpers.m in Exploits/MacDirtyCow).
+void xpc_crasher(char *service_name);
+
 long findcachedataoff(const char *mgkey);
 void SwissKnifeClearIconCache(void);
 

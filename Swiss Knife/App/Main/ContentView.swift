@@ -18,6 +18,7 @@ nonisolated enum ExploitEngine: String, CaseIterable, Identifiable {
 }
 
 nonisolated enum ExploitFeature: CaseIterable {
+    case resolution
     case passcode
     case wallpapers
     case fonts
@@ -29,10 +30,14 @@ extension ExploitEngine {
 
 
     nonisolated func supports(_ feature: ExploitFeature, sandboxReady: Bool = true) -> Bool {
+        // Screen resolution settings are wired to the hotd0g engine only.
+        if feature == .resolution { return self == .hotd0g || self == .jailbreak }
         if self == .jailbreak { return true }
         if self == .bookRestore { return feature == .passcode }
 
         switch feature {
+        case .resolution:
+            return self == .hotd0g
         case .passcode:
             switch self {
             case .darkSword, .airlift, .sparseRestore, .macDirtyCow, .hotd0g, .kfd:
@@ -323,6 +328,10 @@ struct ContentView: View {
 
                     if selectedExploit?.supports(.wallpapers, sandboxReady: mgr.sbxready) == true || selectedExploit == .darkSword {
                         wallpaperSection
+                    }
+
+                    if selectedExploit?.supports(.resolution, sandboxReady: mgr.sbxready) == true {
+                        resolutionSection
                     }
 
                     if selectedExploit?.supports(.lockscreenFootnote, sandboxReady: mgr.sbxready) == true {
@@ -831,6 +840,22 @@ struct ContentView: View {
             DispatchQueue.main.async {
                 self.kfdReady = false
                 self.kfdBusy = false
+            }
+        }
+    }
+
+    private var resolutionSection: some View {
+        let isJailbreakResolution = selectedExploit == .jailbreak
+        return Section(header: CustomSectionHeader(
+            title: isJailbreakResolution ? "Кастомное разрешение" : "Разрешение экрана",
+            icon: "rectangle.dashed"
+        )) {
+            NavigationLink { ResolutionView(mgr: mgr) } label: {
+                ActionRowLabel(
+                    title: isJailbreakResolution ? "Кастомное разрешение" : "Настройка разрешения",
+                    subtitle: "Пресеты дисплеев и ручной ввод ширины и высоты",
+                    systemImage: "rectangle.dashed", tint: .teal
+                )
             }
         }
     }

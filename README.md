@@ -1,6 +1,5 @@
-# Swiss Knife
-
 <div align="center">
+  <img src="knifekwhite.png" alt="Swiss Knife icon" width="180">
   <br>
   <h1>Swiss Knife</h1>
   <p>The ultimate multi-exploit iOS customization and tweaking toolbox.</p>
@@ -24,7 +23,7 @@
   <a href="#overview">overview</a> •
   <a href="#supported-engines--ios-versions">exploits</a> •
   <a href="#detailed-architecture--how-it-works">architecture</a> •
-  <a href="#comprehensive-credits">credits</a> •
+  <a href="#authors--credits">credits</a> •
   <a href="#license">license</a>
 </p>
 
@@ -38,16 +37,18 @@ Swiss Knife is a feature-rich, modular iOS customization toolbox designed to emp
 ## Supported Engines & iOS Versions
 All exploit engines and features in Swiss Knife are unified under a dynamic capability resolver supporting **iOS 15.0 – 27.3**:
 
-- **MacDirtyCow** (iOS 15.0 – 16.1.2) — File overwrite via kernel race condition.
-- **KFD** (iOS 16.1.2 – 16.6) — Kernel memory read/write primitive.
-- **BookRestore** (iOS 17.4 – 18.7.4 / 26.0 – 26.2) — Database and book container injection.
-- **SparseRestore** (iOS 17.0 – 18.1) — Mobilebackup2 sparse backup file injection.
-- **DarkSword** (iOS 17.0 – 18.7.1 / 26.0 – 26.0.1) — Kernel vulnerability and sandbox utility.
-- **Airlift** (iOS 18.0 – 27.0.1) — Network tunneling and high-speed file transfer engine.
-- **Escape** (iOS 26.0 – 27.2) — Sandbox escape and container access primitive.
-- **WorseQuery** (iOS 26.0 – 27.3) — Inode and file descriptor container resolution.
-- **hotd0g** (iOS 15.0 – 27.3) — AppleEvent / Shortcuts daemon based file writer.
-- **PosterRestore** (iOS 16.0 – 26.1) — PosterBoard wallpaper database injector.
+| Exploit / Engine | Supported iOS Versions | Description |
+| - | - | - |
+| **hotd0g** | iOS 15.0 – 27.3 | AppleEvent / Shortcuts daemon based file writer. |
+| **WorseQuery** | iOS 26.0 – 27.3 | Inode and file descriptor container resolution. |
+| **Escape** | iOS 26.0 – 27.2 | Sandbox escape and container access primitive. |
+| **Airlift** | iOS 18.0 – 27.0.1 | Network tunneling and high-speed file transfer engine. |
+| **BookRestore** | iOS 17.4 – 18.7.4 / 26.0 – 26.2 | Database and book container injection. |
+| **PosterRestore** | iOS 16.0 – 26.1 | PosterBoard wallpaper database injector. |
+| **DarkSword** | iOS 17.0 – 18.7.1 / 26.0 – 26.0.1 | Kernel vulnerability and sandbox utility. |
+| **SparseRestore** | iOS 17.0 – 18.1 | Mobilebackup2 sparse backup file injection. |
+| **KFD** | iOS 16.1.2 – 16.6 | Kernel memory read/write primitive. |
+| **MacDirtyCow** | iOS 15.0 – 16.1.2 | File overwrite via kernel race condition. |
 
 ---
 
@@ -73,25 +74,56 @@ Swiss Knife is structured into several robust architectural layers:
 
 ---
 
-## Comprehensive Credits & Acknowledgments
+## Authors & Credits
 
-Swiss Knife incorporates research, exploit primitives, open-source libraries, and code from the following developers and projects:
+### Project Author & Maintainer
+- [werpon2k16](https://github.com/werpon2k16) (Werpon) — creator and maintainer of Swiss Knife; Telegram channel [@iosfreedom](https://t.me/iosfreedom).
 
-- **rooootdev & LARA team** — `lara` (https://github.com/rooootdev/lara), the upstream base from which Swiss Knife was derived and extended.
-- **Félix Poulin-Bélanger** — Original `libkfd` kernel read/write primitive (Copyright © 2023).
-- **Taj C (forcequit)** — `WorseQuery` / `pathleak` exploit modules (Copyright © 2026).
-- **opa334** — Kernel exploit PoCs (`kfd`), `ChOma`, and `XPF` patching frameworks.
-- **Simon Münch (lostfnm)** — `hotd0g` exploit implementation and low-level shim (`Hotd0gShim.h`/`.m`).
-- **leminlimez & Nugget contributors** — Nugget-Mobile backup layout, exploit-only backup parsing (`BackupKeyBag`, `MBDB`), and `Pocket-Poster` (`PosterRestore`) implementation.
-- **James Gill (JJTech0130)** & **Duy Tran Khanh (khanhduytran0)** — `SparseRestore` and `SparseBox` mobilebackup2 restore mechanisms and path traversal distinctions.
-- **Jackson Coxson** — `idevice` mobilebackup2 FFI signatures, pairing file protocols, and provider layout (`ffi/src/{mobilebackup2.rs,provider.rs,pairing_file.rs,errors.rs}`).
-- **AlfieCG** — `libgrabkernel2` kernelcache extraction utilities.
-- **Christian Weichsel (weichsel)** — `ZIPFoundation` Swift ZIP compression and archive management.
-- **Airlift Contributors** — Rust FFI integration and AirLift network transport engine (`AirliftFFI`).
-- **RootHide Contributors** — RootHideManagerApp architecture and process management utilities.
-- **The iOS Jailbreaking & Customization Community** — Countless testers, translators, and security researchers who contributed bug reports, localizations, and validation.
+### Base Project
+- [rooootdev](https://github.com/rooootdev) and the [LARA](https://github.com/rooootdev/lara) contributors — the upstream base from which Swiss Knife was derived and extended.
+
+### Exploits & Low-Level Research
+- [opa334](https://github.com/opa334) (Lars Fröder) — kernel exploit PoC, ChOma and XPF patching frameworks, Fugu15/Dopamine primitives.
+- [Ian Beer](https://github.com/ianbeer) / Google Project Zero — original MacDirtyCow (CVE-2022-46689) `vm_unaligned_copy_switch_race` PoC.
+- [felix-pb](https://github.com/felix-pb) (Félix Poulin-Bélanger) — original `libkfd` kernel read/write implementation (Copyright © 2023).
+- [forcequitOS](https://github.com/forcequitOS) (Taj / forcequit) — `worse_query` and `pathleak` sandbox escape for iOS 26–27 (Copyright © 2026, GPL-3.0).
+- [lostfnm](https://github.com/lostfnm) (Simon Münch) — `hotd0g` exploit and low-level shim (Copyright © 2026, GPL-3.0-or-later).
+- [leminlimez](https://github.com/leminlimez) — Pocket-Poster / PosterRestore, Nugget-Mobile backup layout, Cowabunga / Cardinal (MacDirtyCowSwift), Cowabunga-explore-repo icon themes (GPL-3.0 / AGPL-3.0).
+- [JJTech0130](https://github.com/JJTech0130) (James Gill) — SparseRestore original restore transport (Copyright © 2024, MIT).
+- [khanhduytran0](https://github.com/khanhduytran0) (Duy Tran) — SparseBox, SparseRestore modifications and path-traversal analysis (AGPL-3.0).
+- [jkcoxson](https://github.com/jkcoxson) (Jackson Coxson) — idevice mobilebackup2 FFI signatures, pairing-file protocol and provider layout (Copyright © 2026, MIT).
+- [alfiecg24](https://github.com/alfiecg24) (Alfie CG) — `libgrabkernel2` kernelcache extraction utilities.
+- [jailbreakdotparty](https://github.com/jailbreakdotparty) — Erosion sandbox-escape integration and the PartyUI SwiftUI component library.
+- htrowii — `grant_full_disk_access` and `funVnodeOverwrite2` primitives (`thanks_opa334dev_htrowii.h`).
+- AppInstaller iOS — help with kernel offsets (credited by LARA).
+- [0xJohnny](https://github.com/0xJohnny) — OTA Update Disabler implementation (credited by LARA).
+- [roothide](https://github.com/roothide) — RootHideManagerApp architecture and process management utilities.
+- Airlift contributors — Rust FFI integration and the AirLift transport engine (`AirliftFFI`).
+
+### Libraries & Open Source
+- [weichsel](https://github.com/weichsel) (Thomas Zoechling) — ZIPFoundation Swift ZIP archive library (MIT).
+- [nikstar](https://github.com/nikstar) (Nikita Starshinov) — VariableBlur (MIT).
+- [jtrivedi](https://github.com/jtrivedi) (Janum Trivedi) — VariableBlurView.
+- [apple-oss-distributions/xnu](https://github.com/apple-oss-distributions/xnu) — XNU kernel headers and reference definitions.
+- [blacktop](https://github.com/blacktop) — `ipsw` tool recommended for extracting the kernelcache.
+
+### Catalogues, Content & Community Sources
+- [SerStars](https://github.com/SerStars) — Nugget-Wallpapers wallpaper catalogue.
+- [CAPlayground](https://github.com/CAPlayground) — community animated wallpaper catalogue.
+- [neonmodder123](https://github.com/neonmodder123) — `theme-repo` passcode themes catalogue.
+- [leminlimez](https://github.com/leminlimez) — Cowabunga-explore-repo icon themes catalogue.
+
+### Resolution Feature References & Credits
+- [Jond-ie/ResSet27](https://github.com/Jond-ie/ResSet27) — reference implementation and inspiration for the screen resolution override, persistence and restore logic.
+- [sourcelocation/ResSet16](https://github.com/sourcelocation/ResSet16) — original custom resolution plist write and daemon restart approach used as the basis for the jailbreak/Root resolution flow.
+
+### Special Thanks
+- [mapix3](https://github.com/mapix3) — huge thanks for helping implement the depth effect for wallpapers on iOS 27.
+- The iOS Jailbreaking & Customization Community — countless testers, translators and security researchers who contributed bug reports, localizations and validation.
 
 ---
 
 ## License
-Swiss Knife is open-source software. Individual exploit modules and third-party libraries retain their respective licenses (MIT, GPLv3, AGPL-3.0). See individual source directories and `THIRD_PARTY_NOTICES.txt` for details.
+Swiss Knife is released under the **GNU Affero General Public License v3.0** — see [`LICENSE`](LICENSE).
+
+Third-party components retain their respective licenses (MIT, GPL-3.0, AGPL-3.0). Full attribution and license details are available in [`NOTICE.md`](NOTICE.md) and [`Swiss Knife/Resources/THIRD_PARTY_NOTICES.txt`](Swiss%20Knife/Resources/THIRD_PARTY_NOTICES.txt).

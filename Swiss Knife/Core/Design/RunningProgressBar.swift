@@ -47,17 +47,26 @@ struct RunningProgressBar: View {
     @State private var errorExpanded: Bool = false
     @State private var shimmerPhase: CGFloat = -0.6
     @State private var lastPhase: BarPhase = .idle
+    @State private var wasRunning = false
 
     private let ticker = Timer.publish(every: 0.35, on: .main, in: .common).autoconnect()
+    private let smoother = Timer.publish(every: 0.033, on: .main, in: .common).autoconnect()
     private let stripHeight: CGFloat = 8
 
     private var theme: ProgressBarPalette { ProgressBarPalette() }
 
 
 
+    private var successRequested: Bool {
+        isSuccess || (logSuccess && fraction == nil)
+    }
+
     private var phase: BarPhase {
         if isError || autoError != nil { return .failure }
-        if isSuccess || (logSuccess && fraction == nil) { return .success }
+        if successRequested {
+            if wasRunning && barValue < 0.999 { return .running }
+            return .success
+        }
         return isActive ? .running : .idle
     }
 
@@ -78,7 +87,10 @@ struct RunningProgressBar: View {
     }
 
     private var barValue: Double {
-        min(1.0, max(0.04, fraction ?? displayed))
+        if successRequested && wasRunning {
+            return min(1.0, max(0.04, displayed))
+        }
+        return min(1.0, max(0.04, fraction ?? displayed))
     }
 
     private var stripValue: Double {
@@ -166,15 +178,28 @@ struct RunningProgressBar: View {
         .padding(.vertical, 4)
         .onAppear {
             lastPhase = phase
+            wasRunning = isActive && !successRequested
             beginSession()
             withAnimation(Animation.linear(duration: 1.4).repeatForever(autoreverses: false)) {
                 shimmerPhase = 1.0
             }
         }
         .onReceive(ticker) { _ in
-            guard phase == .running else { return }
+            guard phase == .running, !successRequested else { return }
             evaluateLogs()
             advanceProgress()
+        }
+        .onReceive(smoother) { _ in
+            if successRequested && wasRunning {
+                let remaining = 1.0 - displayed
+                if remaining <= 0.004 {
+                    displayed = 1.0
+                } else {
+                    displayed = min(1.0, displayed + max(0.004, remaining * 0.10))
+                }
+            } else if phase == .running, let fraction {
+                displayed = min(1.0, max(0.04, fraction))
+            }
         }
         .compatibleOnChange(of: logger.logs.count) { _, _ in
             if phase == .running { evaluateLogs() }
@@ -189,7 +214,10 @@ struct RunningProgressBar: View {
             }
         }
         .compatibleOnChange(of: isActive) { _, newValue in
-            if newValue { beginSession() }
+            if newValue {
+                wasRunning = true
+                beginSession()
+            }
         }
         .compatibleOnChange(of: isError) { _, newValue in
             if !newValue { beginSession() }
@@ -244,7 +272,7 @@ struct RunningProgressBar: View {
                     .frame(width: max(stripHeight, proxy.size.width * CGFloat(stripValue)))
                     .overlay(shimmer)
                     .shadow(color: tint.opacity(0.35), radius: 4, x: 0, y: 2)
-                    .animation(suppressAnimation ? nil : FluidSpring.smooth, value: stripValue)
+                    .animation(suppressAnimation || (successRequested && wasRunning) ? nil : FluidSpring.smooth, value: stripValue)
                     .animation(suppressAnimation ? nil : FluidSpring.snappy, value: phase)
             }
         }
@@ -276,6 +304,7 @@ struct RunningProgressBar: View {
 
     private func beginSession() {
         suppressAnimation = true
+        finishingReset()
         logBaseline = logger.logs.count
         entryBaseline = logger.entries.last?.id ?? -1
         autoError = nil
@@ -289,6 +318,13 @@ struct RunningProgressBar: View {
         }
     }
 
+
+    private func finishingReset() {
+        if !isActive && !successRequested {
+            wasRunning = false
+            displayed = 0.08
+        }
+    }
 
     private func evaluateLogs() {
         let allLogs = logger.logs

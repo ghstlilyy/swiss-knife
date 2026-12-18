@@ -54,6 +54,16 @@ struct TweaksView: View {
                     tweakRow(title: "Обои и постеры (PosterBoard)", subtitle: "Инструкция: установка пакетов и сброс экранов", iconName: "photo.stack.fill", color: .purple)
                 }
             }
+            if supports(.resolution) {
+                NavigationLink(destination: ResolutionView(mgr: mgr)) {
+                    tweakRow(
+                        title: selectedExploit == .jailbreak ? "Кастомное разрешение" : "Настройка разрешения",
+                        subtitle: "Пресеты дисплеев и ручной ввод ширины и высоты",
+                        iconName: "rectangle.dashed",
+                        color: .teal
+                    )
+                }
+            }
             if supports(.fonts) {
                 NavigationLink(destination: FontCustomizerView(mgr: mgr)) {
                     tweakRow(title: "Системный шрифт", subtitle: "Инструкция: внедрение кастомных шрифтов OpenType / TrueType", iconName: "textformat.size", color: .orange)

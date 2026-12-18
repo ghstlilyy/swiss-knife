@@ -38,17 +38,17 @@ extension DeviceStatusHeaderView {
 
     var exploitVersionText: String {
         switch selectedExploit {
-        case .airlift: return L("iOS 15.0 – 27.3")
-        case .bookRestore: return L("iOS 15.0 – 27.3")
-        case .sparseRestore: return L("iOS 15.0 – 27.3")
-        case .darkSword: return L("iOS 15.0 – 27.3")
-        case .escape: return L("iOS 15.0 – 27.3")
-        case .macDirtyCow: return L("iOS 15.0 – 27.3")
-        case .worseQuery: return L("iOS 15.0 – 27.3")
-        case .hotd0g: return L("iOS 15.0 – 27.3")
-        case .kfd: return L("iOS 15.0 – 27.3")
-        case .posterRestore: return L("iOS 15.0 – 27.3")
-        case .jailbreak: return L("iOS 15.0 – 27.3")
+        case .airlift: return "iOS 18.0 – 27.0.1"
+        case .bookRestore: return "iOS 17.4 – 18.7.4 / 26.0 – 26.2"
+        case .sparseRestore: return "iOS 17.0 – 18.1"
+        case .darkSword: return "iOS 17.0 – 18.7.1 / 26.0 – 26.0.1"
+        case .escape: return "iOS 26.0 – 27.2"
+        case .macDirtyCow: return "iOS 15.0 – 16.1.2"
+        case .worseQuery: return "iOS 26.0 – 27.3"
+        case .hotd0g: return "iOS 15.0 – 27.3"
+        case .kfd: return "iOS 16.1.2 – 16.6"
+        case .posterRestore: return "iOS 16.0 – 26.1"
+        case .jailbreak: return "iOS 15.0 – 27.3"
         }
     }
 
