@@ -288,7 +288,7 @@ struct CreditsView: View {
                 .fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
-                contributorLink("GitHub · ghostlilyy", systemImage: "chevron.left.forwardslash.chevron.right", url: "https://github.com/ghostlilyy")
+                contributorLink("GitHub · ghstlilyy", systemImage: "chevron.left.forwardslash.chevron.right", url: "https://github.com/ghstlilyy")
                 contributorLink("Telegram · @ghostlilyy", systemImage: "paperplane.fill", url: "https://t.me/ghostlilyy")
             }
         }
