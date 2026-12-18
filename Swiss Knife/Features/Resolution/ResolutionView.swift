@@ -23,7 +23,8 @@ struct ResolutionView: View {
     @State private var isApplying = false
     @State private var progressSuccess = false
     @State private var showingPresets = false
-    @State private var showResetConfirmation = false
+    @State private var pendingRiskAction: ResolutionRiskAction?
+    @State private var showingRiskWarning = false
 
     // MARK: - Device geometry
 
@@ -101,6 +102,25 @@ struct ResolutionView: View {
         }
         .onAppear {
             refresh()
+        }
+        .alert(L("Предупреждение"), isPresented: $showingRiskWarning) {
+            Button(L("Отмена"), role: .cancel) {
+                pendingRiskAction = nil
+            }
+            Button(L("Продолжить"), role: .destructive) {
+                let action = pendingRiskAction
+                pendingRiskAction = nil
+                switch action {
+                case .apply:
+                    applyChanges()
+                case .reset:
+                    resetToNativeBase()
+                case .none:
+                    break
+                }
+            }
+        } message: {
+            Text(L("Вы делаете это на свой страх и риск. Учтите, что действия с разрешением несут риски: возможен чёрный экран, некорректное изображение или другие проблемы с устройством. При проблемах мы будем стараться помочь, но, возможно, не сможем вам помочь."))
         }
         .resolutionScrollDismissesKeyboard()
         .toolbar {
@@ -191,7 +211,7 @@ struct ResolutionView: View {
     private var actionsSection: some View {
         Section {
             Button {
-                applyChanges()
+                requestRiskAction(.apply)
             } label: {
                 ActionRowLabel(
                     title: L("Применить разрешение экрана"),
@@ -204,7 +224,7 @@ struct ResolutionView: View {
             .disabled(!isConnected || targetSize == nil || isBusy)
 
             Button {
-                resetToNativeBase()
+                requestRiskAction(.reset)
             } label: {
                 ActionRowLabel(
                     title: L("Восстановить оригинал системы"),
@@ -218,8 +238,10 @@ struct ResolutionView: View {
         } header: {
             Text(L("Действия"))
         } footer: {
-            if !ResolutionManager.isJailbreakMode {
-                Text(L("Внимание: после смены разрешения возможен чёрный экран, и тогда устройство придётся сбрасывать."))
+            if ResolutionManager.isJailbreakMode {
+                Text(L("Вы делаете это на свой страх и риск. Действия с разрешением несут риски для устройства. При проблемах мы постараемся помочь, но, возможно, не сможем."))
+            } else {
+                Text(L("Вы делаете это на свой страх и риск. После смены разрешения возможен чёрный экран, и тогда устройство придётся сбрасывать. При проблемах мы постараемся помочь, но, возможно, не сможем."))
             }
         }
     }
@@ -267,6 +289,13 @@ struct ResolutionView: View {
     }
 
     // MARK: - Actions
+
+    private func requestRiskAction(_ action: ResolutionRiskAction) {
+        guard ensureConnected(), !isBusy else { return }
+        if action == .apply && targetSize == nil { return }
+        pendingRiskAction = action
+        showingRiskWarning = true
+    }
 
     private func refresh() {
         DispatchQueue.global(qos: .userInitiated).async {
@@ -367,6 +396,11 @@ struct ResolutionView: View {
         return true
     }
 
+}
+
+private enum ResolutionRiskAction {
+    case apply
+    case reset
 }
 
 private extension View {
