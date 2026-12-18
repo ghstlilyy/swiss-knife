@@ -22,6 +22,7 @@ nonisolated enum ExploitFeature: CaseIterable {
     case wallpapers
     case fonts
     case lockscreenFootnote
+    case walletCard
 }
 
 extension ExploitEngine {
@@ -58,6 +59,13 @@ extension ExploitEngine {
             case .darkSword, .kfd, .macDirtyCow:
                 return true
             case .airlift, .sparseRestore, .bookRestore, .escape, .worseQuery, .hotd0g, .posterRestore, .jailbreak:
+                return false
+            }
+        case .walletCard:
+            switch self {
+            case .hotd0g:
+                return true
+            case .darkSword, .macDirtyCow, .kfd, .escape, .worseQuery, .airlift, .sparseRestore, .bookRestore, .posterRestore, .jailbreak:
                 return false
             }
         }
@@ -319,6 +327,10 @@ struct ContentView: View {
 
                     if selectedExploit?.supports(.lockscreenFootnote, sandboxReady: mgr.sbxready) == true {
                         lockscreenFootnoteSection
+                    }
+
+                    if selectedExploit?.supports(.walletCard, sandboxReady: mgr.sbxready) == true {
+                        walletCardSection
                     }
 
                     if selectedExploit?.supports(.fonts, sandboxReady: mgr.sbxready) == true {
@@ -854,6 +866,18 @@ struct ContentView: View {
                     title: "Нижняя подпись",
                     subtitle: "Кастомный текст над индикатором Home Bar",
                     systemImage: "character.cursor.ibeam", tint: .green
+                )
+            }
+        }
+    }
+
+    private var walletCardSection: some View {
+        Section(header: CustomSectionHeader(title: "Кошелёк", icon: "creditcard")) {
+            NavigationLink { WalletCardView(mgr: mgr) } label: {
+                ActionRowLabel(
+                    title: "Карты кошелька",
+                    subtitle: "Замена изображения карт и пропусков в приложении «Кошелёк»",
+                    systemImage: "creditcard.fill", tint: .indigo
                 )
             }
         }

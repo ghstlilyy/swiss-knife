@@ -366,12 +366,14 @@ enum PosterInstructionType: Identifiable {
     case importTendies
     case fixBugReset
     case purgeAll
+    case walletCard
 
     var id: String {
         switch self {
         case .importTendies: return "importTendies"
         case .fixBugReset: return "fixBugReset"
         case .purgeAll: return "purgeAll"
+        case .walletCard: return "walletCard"
         }
     }
 
@@ -383,6 +385,17 @@ enum PosterInstructionType: Identifiable {
             return L("Завершение сброса коллекций")
         case .purgeAll:
             return L("Очистка системных разделов")
+        case .walletCard:
+            return L("Как применить новое изображение карты")
+        }
+    }
+
+    var buttonTitle: String {
+        switch self {
+        case .walletCard:
+            return L("Открыть «Кошелёк»")
+        case .importTendies, .fixBugReset, .purgeAll:
+            return L("Открыть PosterBoard")
         }
     }
 }
@@ -519,7 +532,7 @@ struct PosterInstructionSheet: View {
                     onContinue()
                 }
             ) {
-                Text("Открыть PosterBoard")
+                Text(type.buttonTitle)
                     .font(.headline.weight(.semibold))
                     .foregroundColor(theme.accent)
                     .frame(maxWidth: .infinity, minHeight: 48)
