@@ -416,7 +416,6 @@ struct ResolutionView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try ResolutionManager.shared.setResolution(width: size.width, height: size.height, nativeWidth: native.width, nativeHeight: native.height)
-                ResolutionManager.applyDisplayStack()
                 DispatchQueue.main.async {
                     savedSize = size
                     isBusy = false
@@ -449,7 +448,6 @@ struct ResolutionView: View {
         DispatchQueue.global(qos: .userInitiated).async {
             do {
                 try ResolutionManager.shared.resetResolution()
-                ResolutionManager.applyDisplayStack()
                 DispatchQueue.main.async {
                     isBusy = false
                     isApplying = false
