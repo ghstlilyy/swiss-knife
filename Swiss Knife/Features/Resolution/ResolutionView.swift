@@ -7,10 +7,12 @@
 //  with "Запустить эксплойт" (Run exploit).
 //
 
+import Combine
 import SwiftUI
 import UIKit
 
 struct ResolutionView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @ObservedObject var mgr: SwissKnifeManager
 
     @State private var heightText = String(ResolutionView.nativeSize.height)
@@ -25,6 +27,11 @@ struct ResolutionView: View {
     @State private var showingPresets = false
     @State private var pendingRiskAction: ResolutionRiskAction?
     @State private var showingRiskWarning = false
+    @State private var countdownAction: ResolutionRiskAction?
+    @State private var countdownRemaining = 0
+    @State private var countdownDeadline: Date?
+
+    private let countdownTicker = Timer.publish(every: 0.25, on: .main, in: .common).autoconnect()
 
     // MARK: - Device geometry
 
@@ -78,6 +85,10 @@ struct ResolutionView: View {
         return abs(row.ratio / nativeDisplay.ratio - 1) > 0.005
     }
 
+    private var isCountingDown: Bool {
+        countdownAction != nil
+    }
+
     // MARK: - Body
 
     var body: some View {
@@ -104,23 +115,45 @@ struct ResolutionView: View {
             refresh()
         }
         .alert(L("Предупреждение"), isPresented: $showingRiskWarning) {
-            Button(L("Отмена"), role: .cancel) {
+            Button(L("НЕТ"), role: .cancel) {
                 pendingRiskAction = nil
             }
-            Button(L("Продолжить"), role: .destructive) {
+            Button(L("Да, я понял, что делать в случае проблем с телефоном"), role: .destructive) {
                 let action = pendingRiskAction
                 pendingRiskAction = nil
+                if let action {
+                    startCountdown(for: action)
+                }
+            }
+        } message: {
+            Text(L("Подумайте, стоит ли рисковать вашими данными. Вы делаете это на свой страх и риск. В случае чёрного экрана: если ваша iOS 27 или выше — зайдите в режим восстановления (Recovery) и сбросьте устройство до заводских настроек. Если версия ниже — сбрасывайте через компьютер, но вам придётся обновиться до последней iOS. При проблемах мы постараемся помочь, но, возможно, не сможем."))
+        }
+        .onReceive(countdownTicker) { _ in
+            guard let action = countdownAction, let deadline = countdownDeadline else { return }
+            let remaining = Int(ceil(deadline.timeIntervalSinceNow))
+            if remaining > 0 {
+                if countdownRemaining != remaining {
+                    countdownRemaining = remaining
+                }
+            } else {
+                countdownAction = nil
+                countdownDeadline = nil
+                countdownRemaining = 0
                 switch action {
                 case .apply:
                     applyChanges()
                 case .reset:
                     resetToNativeBase()
-                case .none:
-                    break
                 }
             }
-        } message: {
-            Text(L("Вы делаете это на свой страх и риск. Учтите, что действия с разрешением несут риски: возможен чёрный экран, некорректное изображение или другие проблемы с устройством. При проблемах мы будем стараться помочь, но, возможно, не сможем вам помочь."))
+        }
+        .compatibleOnChange(of: scenePhase) { _, newPhase in
+            if newPhase != .active && isCountingDown {
+                cancelCountdown()
+            }
+        }
+        .onDisappear {
+            cancelCountdown()
         }
         .resolutionScrollDismissesKeyboard()
         .toolbar {
@@ -167,18 +200,18 @@ struct ResolutionView: View {
                         .accessibilityHidden(true)
                 }
             }
-            .disabled(!isConnected || isBusy)
+            .disabled(!isConnected || isBusy || isCountingDown)
 
             dimensionField(L("Высота"), text: input(height: true))
-                .disabled(!isConnected || isBusy)
+                .disabled(!isConnected || isBusy || isCountingDown)
             dimensionField(L("Ширина"), text: input(height: false))
-                .disabled(!isConnected || isBusy)
+                .disabled(!isConnected || isBusy || isCountingDown)
 
             Toggle(L("Зафиксировать соотношение сторон"), isOn: Binding(
                 get: { lockedRatio != nil },
                 set: { lockedRatio = $0 ? targetSize.map { Double($0.width) / Double($0.height) } : nil }
             ))
-            .disabled(!isConnected || isBusy || (targetSize == nil && lockedRatio == nil))
+            .disabled(!isConnected || isBusy || isCountingDown || (targetSize == nil && lockedRatio == nil))
         } header: {
             Text(L("Пиксели"))
         } footer: {
@@ -190,6 +223,36 @@ struct ResolutionView: View {
 
     @ViewBuilder
     private var progressSection: some View {
+        if let action = countdownAction {
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "timer")
+                            .font(.body.weight(.semibold))
+                            .foregroundColor(.orange)
+                        Text(countdownStatus(for: action))
+                            .font(.subheadline.weight(.semibold))
+                            .monospacedDigit()
+                        Spacer(minLength: 0)
+                    }
+
+                    Button(role: .destructive) {
+                        cancelCountdown()
+                    } label: {
+                        Text(action == .apply ? L("Отменить применение") : L("Отменить восстановление"))
+                            .font(.system(size: 15, weight: .semibold, design: .rounded))
+                            .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.red)
+                }
+                .padding(.vertical, 4)
+            } footer: {
+                Text(action == .apply
+                     ? L("Нажмите «Отменить применение» в любой момент до окончания таймера, чтобы разрешение не изменилось.")
+                     : L("Нажмите «Отменить восстановление» в любой момент до окончания таймера, чтобы отменить действие."))
+            }
+        }
         if isApplying || progressSuccess || alertMessage != nil {
             Section {
                 RunningProgressBar(
@@ -221,7 +284,7 @@ struct ResolutionView: View {
                     isEmphasized: true
                 )
             }
-            .disabled(!isConnected || targetSize == nil || isBusy)
+            .disabled(!isConnected || targetSize == nil || isBusy || isCountingDown)
 
             Button {
                 requestRiskAction(.reset)
@@ -234,14 +297,14 @@ struct ResolutionView: View {
                     isEmphasized: false
                 )
             }
-            .disabled(!isConnected || isBusy)
+            .disabled(!isConnected || isBusy || isCountingDown)
         } header: {
             Text(L("Действия"))
         } footer: {
             if ResolutionManager.isJailbreakMode {
-                Text(L("Вы делаете это на свой страх и риск. Действия с разрешением несут риски для устройства. При проблемах мы постараемся помочь, но, возможно, не сможем."))
+                Text(L("Вы делаете это на свой страх и риск. Подумайте, стоит ли рисковать вашими данными. При проблемах мы постараемся помочь, но, возможно, не сможем."))
             } else {
-                Text(L("Вы делаете это на свой страх и риск. После смены разрешения возможен чёрный экран, и тогда устройство придётся сбрасывать. При проблемах мы постараемся помочь, но, возможно, не сможем."))
+                Text(L("Вы делаете это на свой страх и риск. Подумайте, стоит ли рисковать вашими данными: при чёрном экране может потребоваться сброс устройства."))
             }
         }
     }
@@ -291,10 +354,35 @@ struct ResolutionView: View {
     // MARK: - Actions
 
     private func requestRiskAction(_ action: ResolutionRiskAction) {
-        guard ensureConnected(), !isBusy else { return }
+        guard ensureConnected(), !isBusy, !isCountingDown else { return }
         if action == .apply && targetSize == nil { return }
         pendingRiskAction = action
         showingRiskWarning = true
+    }
+
+    private func startCountdown(for action: ResolutionRiskAction) {
+        guard ensureConnected(), !isBusy, !isCountingDown else { return }
+        if action == .apply && targetSize == nil { return }
+        alertMessage = nil
+        progressSuccess = false
+        countdownRemaining = 10
+        countdownDeadline = Date().addingTimeInterval(10)
+        countdownAction = action
+    }
+
+    private func cancelCountdown() {
+        countdownAction = nil
+        countdownDeadline = nil
+        countdownRemaining = 0
+    }
+
+    private func countdownStatus(for action: ResolutionRiskAction) -> String {
+        switch action {
+        case .apply:
+            return String(format: L("Применение разрешения через %ld с"), Int64(countdownRemaining))
+        case .reset:
+            return String(format: L("Восстановление оригинала через %ld с"), Int64(countdownRemaining))
+        }
     }
 
     private func refresh() {
