@@ -431,11 +431,12 @@ struct FontCustomizerView: View {
     /// Подхватит ли iOS эти оверрайды — проверяется на устройстве.
     private func applyViaHotd0g(data: Data) {
         DispatchQueue.main.async {
-            self.statusMessage = L("Запись шрифта через hotd0g...")
+            self.statusMessage = L("Проверка доступа hotd0g к каталогу шрифтов...")
         }
 
         var successCount = 0
         var firstError = ""
+        var accessError = ""
         do {
             try SystemFileAccess.withAccess(
                 engine: .hotd0g,
@@ -455,13 +456,13 @@ struct FontCustomizerView: View {
                         globallogger.log(L("[Шрифт/hotd0g] Шрифт записан и проверен: %@.", target))
                     } catch {
                         if firstError.isEmpty { firstError = "\(target): \(error.localizedDescription)" }
-                        globallogger.log(L("[Шрифт/hotd0g] Не удалось изменить %@: %@.", target, Logger.russianDescription(of: error)))
+                        globallogger.log(L("[Шрифт/hotd0g] Не удалось изменить %@: %@ | %@.", target, String(describing: error), error.localizedDescription))
                     }
                 }
             }
         } catch {
-            firstError = error.localizedDescription
-            globallogger.log(L("[Шрифт/hotd0g] Не удалось получить доступ к каталогу шрифтов: %@.", Logger.russianDescription(of: error)))
+            accessError = error.localizedDescription
+            globallogger.log(L("[Шрифт/hotd0g] ACCESS ERROR: %@ | %@", String(describing: error), error.localizedDescription))
         }
 
         if successCount > 0 {
@@ -472,10 +473,14 @@ struct FontCustomizerView: View {
 
         DispatchQueue.main.async {
             self.isProcessing = false
-            if successCount > 0 {
+            if !accessError.isEmpty {
+                self.isSuccess = false
+                self.hasError = true
+                self.statusMessage = L("hotd0g не выдал доступ: %@", accessError)
+            } else if successCount > 0 {
                 self.isSuccess = true
                 self.hasError = false
-                self.statusMessage = L("Шрифт применён через hotd0g (%@). Выполняется Respring...", String(successCount))
+                self.statusMessage = L("Шрифт записан через hotd0g (%@ из 2). Выполняется Respring...", String(successCount))
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
                     self.mgr.respring()
                 }
@@ -483,8 +488,8 @@ struct FontCustomizerView: View {
                 self.isSuccess = false
                 self.hasError = true
                 self.statusMessage = firstError.isEmpty
-                    ? L("Не удалось применить шрифт через hotd0g.")
-                    : L("Ошибка: %@", firstError)
+                    ? L("Не удалось записать шрифт через hotd0g.")
+                    : L("Ошибка записи: %@", firstError)
             }
         }
     }
