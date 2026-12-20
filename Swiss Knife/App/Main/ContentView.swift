@@ -53,9 +53,9 @@ extension ExploitEngine {
             }
         case .fonts:
             switch self {
-            case .darkSword, .macDirtyCow, .kfd:
+            case .darkSword, .macDirtyCow, .kfd, .hotd0g:
                 return true
-            case .airlift, .sparseRestore, .bookRestore, .escape, .worseQuery, .hotd0g, .posterRestore, .jailbreak:
+            case .airlift, .sparseRestore, .bookRestore, .escape, .worseQuery, .posterRestore, .jailbreak:
                 return false
             }
         case .lockscreenFootnote:
