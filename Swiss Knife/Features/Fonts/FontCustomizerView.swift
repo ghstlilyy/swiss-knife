@@ -409,6 +409,8 @@ struct FontCustomizerView: View {
                     self.applyViaMacDirtyCow(data: patchedData, retryAfterGrant: false)
                 } else if currentExploit == .kfd {
                     self.applyViaKFD(data: patchedData)
+                } else if currentExploit == .hotd0g {
+                    self.applyViaHotd0g(data: patchedData)
                 } else {
                     self.applyViaDirectWrite(data: patchedData, useMacDirtyCowRespring: false)
                 }
@@ -418,6 +420,71 @@ struct FontCustomizerView: View {
                     self.hasError = true
                     self.statusMessage = L("Не удалось подготовить шрифт: %@", error.localizedDescription)
                 }
+            }
+        }
+    }
+
+    /// hotd0g не даёт kernel r/w, но открывает `/private/var/mobile/Library`.
+    /// Файлы-переопределения системного шрифта лежат именно там — это единственный
+    /// путь, доступный на iOS 27 без root/TrollStore. Системные файлы в
+    /// `/System/Library/Fonts` через hotd0g недоступны, поэтому не трогаем их.
+    /// Подхватит ли iOS эти оверрайды — проверяется на устройстве.
+    private func applyViaHotd0g(data: Data) {
+        DispatchQueue.main.async {
+            self.statusMessage = L("Запись шрифта через hotd0g...")
+        }
+
+        var successCount = 0
+        var firstError = ""
+        do {
+            try SystemFileAccess.withAccess(
+                engine: .hotd0g,
+                targetPath: fontOverrideDirectory,
+                createDir: true,
+                requireWritable: true
+            ) { accessibleDir in
+                for name in fontOverrideFileNames {
+                    let target = (accessibleDir as NSString).appendingPathComponent(name)
+                    do {
+                        try SystemFileAccess.verifiedWrite(
+                            data: data,
+                            targetPath: target,
+                            createIfMissing: true
+                        )
+                        successCount += 1
+                        globallogger.log(L("[Шрифт/hotd0g] Шрифт записан и проверен: %@.", target))
+                    } catch {
+                        if firstError.isEmpty { firstError = "\(target): \(error.localizedDescription)" }
+                        globallogger.log(L("[Шрифт/hotd0g] Не удалось изменить %@: %@.", target, Logger.russianDescription(of: error)))
+                    }
+                }
+            }
+        } catch {
+            firstError = error.localizedDescription
+            globallogger.log(L("[Шрифт/hotd0g] Не удалось получить доступ к каталогу шрифтов: %@.", Logger.russianDescription(of: error)))
+        }
+
+        if successCount > 0 {
+            purgeCachesComplete()
+            killDaemon(named: "fontservicesd")
+            killDaemon(named: "cfprefsd")
+        }
+
+        DispatchQueue.main.async {
+            self.isProcessing = false
+            if successCount > 0 {
+                self.isSuccess = true
+                self.hasError = false
+                self.statusMessage = L("Шрифт применён через hotd0g (%@). Выполняется Respring...", String(successCount))
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                    self.mgr.respring()
+                }
+            } else {
+                self.isSuccess = false
+                self.hasError = true
+                self.statusMessage = firstError.isEmpty
+                    ? L("Не удалось применить шрифт через hotd0g.")
+                    : L("Ошибка: %@", firstError)
             }
         }
     }
@@ -657,15 +724,15 @@ struct FontCustomizerView: View {
             }
         }
 
-        if engine == .kfd {
+        if engine == .kfd || engine == .hotd0g {
             if fm.fileExists(atPath: fontOverrideDirectory) {
                 do {
-                    try SystemFileAccess.withAccess(engine: .kfd, targetPath: fontOverrideDirectory, createDir: false, requireWritable: true) { accessibleDir in
+                    try SystemFileAccess.withAccess(engine: engine, targetPath: fontOverrideDirectory, createDir: false, requireWritable: true) { accessibleDir in
                         removeOverrides(in: accessibleDir)
                     }
                 } catch {
                     if firstError.isEmpty { firstError = error.localizedDescription }
-                    globallogger.log(L("[Шрифт/KFD] Не удалось получить доступ к каталогу шрифтов для удаления: %@.", Logger.russianDescription(of: error)))
+                    globallogger.log(L("[Шрифт/%@] Не удалось получить доступ к каталогу шрифтов для удаления: %@.", engine.rawValue, Logger.russianDescription(of: error)))
                 }
             }
         } else {
@@ -713,6 +780,10 @@ struct FontCustomizerView: View {
                 } catch {
                     reason = error.localizedDescription
                 }
+            } else if engine == .hotd0g {
+                // hotd0g работает только с оверрайдами в /var/mobile/Library/Fonts.
+                // Системные файлы не перезаписывались, бэкапов для них нет.
+                continue
             } else if engine == .macDirtyCow {
                 if fm.fileExists(atPath: path) {
                     ok = overwriteTargetViaMDC(path: path, sourceData: original)
