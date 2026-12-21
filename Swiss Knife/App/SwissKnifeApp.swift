@@ -17,7 +17,6 @@ var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 @main
 struct SwissKnifeApp: App {
     @StateObject private var mgr = SwissKnifeManager.shared
-    @StateObject private var recovery = ResolutionRecoveryController.shared
     @Environment(\.scenePhase) private var scenePhase
     
     @AppStorage("selectedMethod") private var selectedMethod: method = .hybrid
@@ -58,18 +57,13 @@ struct SwissKnifeApp: App {
                             .ignoresSafeArea()
                     }
                 }
-                .overlay {
-                    ResolutionRecoveryOverlay(controller: recovery)
-                }
                 .sheet(isPresented: logsSheetBinding) {
                     LogsView(logger: globallogger)
                 }
                 .onAppear {
                     initializeKernelSubsystems()
-                    recovery.handleAppLaunch()
                 }
                 .onOpenURL { url in
-                    if recovery.handleOpenURL(url) { return }
                     handleIncomingFile(url)
                 }
 
@@ -97,9 +91,6 @@ private extension SwissKnifeApp {
             mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
         }
         ExploitLog.info("Swiss Knife", "Запуск приложения. Движок: \(ExploitEngine.selected.rawValue), iOS \(ProcessInfo.processInfo.operatingSystemVersionString).", category: .app)
-        if ResolutionManager.shared.pendingApply() != nil {
-            ExploitLog.warning("Восстановление", "Найден неподтверждённый маркер применения разрешения.", category: .system)
-        }
     }
 
     func handleScenePhaseChange(_ phase: ScenePhase) {
@@ -114,7 +105,6 @@ private extension SwissKnifeApp {
             if mgr.showrespring {
                 mgr.dismissRespringOverlay()
             }
-            recovery.handleForeground()
             globallogger.capture()
         @unknown default:
             break

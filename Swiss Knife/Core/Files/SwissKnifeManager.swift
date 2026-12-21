@@ -236,18 +236,6 @@ final class SwissKnifeManager: ObservableObject {
         guard showrespring else { return }
         showrespring = false
         ExploitLog.error("SpringBoard", "Respring не завершился за 9 с — чёрный оверлей скрыт.")
-
-        // Если в этот момент было применено неподтверждённое разрешение,
-        // откатываем plist без повторного respring, чтобы не зациклиться.
-        DispatchQueue.global(qos: .userInitiated).async {
-            guard ResolutionManager.shared.pendingApply() != nil else { return }
-            do {
-                let outcome = try ResolutionManager.shared.recoverPendingResolution()
-                ExploitLog.warning("SpringBoard", "Откат после неудачного respring: \(outcome.localizedDescription)")
-            } catch {
-                ExploitLog.failure("SpringBoard", "откат после неудачного respring", error: error)
-            }
-        }
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {

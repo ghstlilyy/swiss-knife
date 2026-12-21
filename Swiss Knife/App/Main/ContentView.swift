@@ -869,7 +869,7 @@ struct ContentView: View {
             title: isJailbreakResolution ? "Кастомное разрешение" : "Разрешение экрана",
             icon: "rectangle.dashed"
         )) {
-            NavigationLink { ResolutionView(mgr: mgr) } label: {
+            NavigationLink { ResolutionView() } label: {
                 ActionRowLabel(
                     title: isJailbreakResolution ? "Кастомное разрешение" : "Настройка разрешения",
                     subtitle: "Пресеты дисплеев и ручной ввод ширины и высоты",
