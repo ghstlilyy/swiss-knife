@@ -53,10 +53,14 @@ extension ExploitEngine {
                 return false
             }
         case .fonts:
+            // hotd0g не поддерживает замену системного шрифта: он умеет писать
+            // только в /var/mobile/Library/Fonts, а iOS использует этот каталог
+            // для пользовательских шрифтов, не подменяя системный SFUI из
+            // /System/Library/Fonts. Поддержка удалена как бесполезная.
             switch self {
-            case .darkSword, .macDirtyCow, .kfd, .hotd0g:
+            case .darkSword, .macDirtyCow, .kfd:
                 return true
-            case .airlift, .sparseRestore, .bookRestore, .escape, .worseQuery, .posterRestore, .jailbreak:
+            case .airlift, .sparseRestore, .bookRestore, .escape, .worseQuery, .hotd0g, .posterRestore, .jailbreak:
                 return false
             }
         case .lockscreenFootnote:

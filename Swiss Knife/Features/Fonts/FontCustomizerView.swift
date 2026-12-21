@@ -236,6 +236,11 @@ struct FontCustomizerView: View {
     /// Пользовательские файлы-переопределения системного шрифта.
     /// Применение создаёт/перезаписывает только их, а восстановление просто удаляет —
     /// после этого iOS сама возвращает оригинальный системный шрифт.
+    ///
+    /// hotd0g сюда писать умеет, но это бесполезно: iOS не использует
+    /// /var/mobile/Library/Fonts для подмены системного UI-шрифта. Настоящий
+    /// SFUI лежит в /System/Library/Fonts на sealed system volume, куда hotd0g
+    /// доступа не имеет. Поэтому поддержка шрифтов для hotd0g удалена.
     private let fontOverrideDirectory = "/var/mobile/Library/Fonts"
     private let fontOverrideFileNames = ["SFUI.ttf", "SystemFont.ttf"]
 
@@ -423,8 +428,6 @@ struct FontCustomizerView: View {
                     self.applyViaMacDirtyCow(data: patchedData, retryAfterGrant: false)
                 } else if currentExploit == .kfd {
                     self.applyViaKFD(data: patchedData)
-                } else if currentExploit == .hotd0g {
-                    self.applyViaHotd0g(data: patchedData)
                 } else {
                     self.applyViaDirectWrite(data: patchedData, useMacDirtyCowRespring: false)
                 }
@@ -434,76 +437,6 @@ struct FontCustomizerView: View {
                     self.hasError = true
                     self.statusMessage = L("Не удалось подготовить шрифт: %@", error.localizedDescription)
                 }
-            }
-        }
-    }
-
-    /// hotd0g не даёт kernel r/w, но открывает `/private/var/mobile/Library`.
-    /// Файлы-переопределения системного шрифта лежат именно там — это единственный
-    /// путь, доступный на iOS 27 без root/TrollStore. Системные файлы в
-    /// `/System/Library/Fonts` через hotd0g недоступны, поэтому не трогаем их.
-    /// Подхватит ли iOS эти оверрайды — проверяется на устройстве.
-    private func applyViaHotd0g(data: Data) {
-        DispatchQueue.main.async {
-            self.statusMessage = L("Проверка доступа hotd0g к каталогу шрифтов...")
-        }
-
-        var successCount = 0
-        var firstError = ""
-        var accessError = ""
-        do {
-            try SystemFileAccess.withAccess(
-                engine: .hotd0g,
-                targetPath: fontOverrideDirectory,
-                createDir: true,
-                requireWritable: true
-            ) { accessibleDir in
-                for name in fontOverrideFileNames {
-                    let target = (accessibleDir as NSString).appendingPathComponent(name)
-                    do {
-                        try SystemFileAccess.verifiedWrite(
-                            data: data,
-                            targetPath: target,
-                            createIfMissing: true
-                        )
-                        successCount += 1
-                        globallogger.log(L("[Шрифт/hotd0g] Шрифт записан и проверен: %@.", target))
-                    } catch {
-                        if firstError.isEmpty { firstError = "\(target): \(error.localizedDescription)" }
-                        globallogger.log(L("[Шрифт/hotd0g] Не удалось изменить %@: %@ | %@.", target, String(describing: error), error.localizedDescription))
-                    }
-                }
-            }
-        } catch {
-            accessError = error.localizedDescription
-            globallogger.log(L("[Шрифт/hotd0g] ACCESS ERROR: %@ | %@", String(describing: error), error.localizedDescription))
-        }
-
-        if successCount > 0 {
-            purgeCachesComplete()
-            killDaemon(named: "fontservicesd")
-            killDaemon(named: "cfprefsd")
-        }
-
-        DispatchQueue.main.async {
-            self.isProcessing = false
-            if !accessError.isEmpty {
-                self.isSuccess = false
-                self.hasError = true
-                self.statusMessage = L("hotd0g не выдал доступ: %@", accessError)
-            } else if successCount > 0 {
-                self.isSuccess = true
-                self.hasError = false
-                self.statusMessage = L("Шрифт записан через hotd0g (%@ из 2). Выполняется Respring...", String(successCount))
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
-                    self.mgr.respring()
-                }
-            } else {
-                self.isSuccess = false
-                self.hasError = true
-                self.statusMessage = firstError.isEmpty
-                    ? L("Не удалось записать шрифт через hotd0g.")
-                    : L("Ошибка записи: %@", firstError)
             }
         }
     }
@@ -743,15 +676,15 @@ struct FontCustomizerView: View {
             }
         }
 
-        if engine == .kfd || engine == .hotd0g {
+        if engine == .kfd {
             if fm.fileExists(atPath: fontOverrideDirectory) {
                 do {
-                    try SystemFileAccess.withAccess(engine: engine, targetPath: fontOverrideDirectory, createDir: false, requireWritable: true) { accessibleDir in
+                    try SystemFileAccess.withAccess(engine: .kfd, targetPath: fontOverrideDirectory, createDir: false, requireWritable: true) { accessibleDir in
                         removeOverrides(in: accessibleDir)
                     }
                 } catch {
                     if firstError.isEmpty { firstError = error.localizedDescription }
-                    globallogger.log(L("[Шрифт/%@] Не удалось получить доступ к каталогу шрифтов для удаления: %@.", engine.rawValue, Logger.russianDescription(of: error)))
+                    globallogger.log(L("[Шрифт/KFD] Не удалось получить доступ к каталогу шрифтов для удаления: %@.", Logger.russianDescription(of: error)))
                 }
             }
         } else {
@@ -799,10 +732,6 @@ struct FontCustomizerView: View {
                 } catch {
                     reason = error.localizedDescription
                 }
-            } else if engine == .hotd0g {
-                // hotd0g работает только с оверрайдами в /var/mobile/Library/Fonts.
-                // Системные файлы не перезаписывались, бэкапов для них нет.
-                continue
             } else if engine == .macDirtyCow {
                 if fm.fileExists(atPath: path) {
                     ok = overwriteTargetViaMDC(path: path, sourceData: original)
