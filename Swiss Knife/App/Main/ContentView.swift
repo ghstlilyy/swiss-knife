@@ -40,9 +40,9 @@ extension ExploitEngine {
             return self == .hotd0g
         case .passcode:
             switch self {
-            case .darkSword, .airlift, .sparseRestore, .macDirtyCow, .hotd0g, .kfd:
+            case .darkSword, .airlift, .sparseRestore, .macDirtyCow, .hotd0g, .kfd, .escape, .worseQuery:
                 return true
-            case .escape, .worseQuery, .bookRestore, .posterRestore, .jailbreak:
+            case .bookRestore, .posterRestore, .jailbreak:
                 return false
             }
         case .wallpapers:
