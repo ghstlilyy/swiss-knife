@@ -243,6 +243,7 @@ struct ContentView: View {
     @AppStorage("unlockAllExploits") private var unlockAllExploits: Bool = false
     @AppStorage("debugMockIOSVersion") private var debugMockIOSVersion: String = ""
     @AppStorage("selectedPasscodeLanguage") private var selectedLanguage: String = ""
+    @AppStorage("ogMachineName") private var ogMachineName: String = ""
 
     private var theme: AdaptivePalette {
         AdaptivePalette(isDark: colorScheme == .dark)
@@ -350,6 +351,12 @@ struct ContentView: View {
                         fontSection
                     }
 
+                    fileManagerSection
+
+                    gestaltSection
+
+                    toolsSection
+
                     dataCenterSection
 
                     actionsSection
@@ -362,9 +369,30 @@ struct ContentView: View {
             }
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .navigationBarLeading) {
+                    NavigationLink(destination: GlobalSearchView()) {
+                        Image(systemName: "magnifyingglass")
+                    }
+                    .accessibilityLabel("Глобальный поиск")
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    NavigationLink(destination: SettingsView()) {
+                        Image(systemName: "gearshape")
+                    }
+                    .accessibilityLabel("Настройки")
+                }
+            }
             .onAppear {
                 if selectedLanguage.isEmpty {
                     selectedLanguage = AppLocalization.systemPasscodeLanguageCode
+                }
+                if ogMachineName.isEmpty {
+                    ogMachineName = machineName()
+                }
+                let dm = DiggerManager.shared
+                if dm.pbContainerHash.isEmpty || dm.mpContainerHash.isEmpty {
+                    dm.prepareContainers()
                 }
                 recomputeEnginesAsync()
             }
@@ -939,6 +967,157 @@ struct ContentView: View {
         }
     }
 
+    private var fileManagerSection: some View {
+        Section(header: CustomSectionHeader(title: "Файлы и контейнеры", icon: "folder")) {
+            NavigationLink { FMRootView() } label: {
+                ActionRowLabel(
+                    title: "Файловый браузер",
+                    subtitle: "Проводник по контейнерам и файловой системе, просмотр plist, SQLite и HEX",
+                    systemImage: "folder.fill",
+                    tint: .blue
+                )
+            }
+            NavigationLink { ContainerInspectorView() } label: {
+                ActionRowLabel(
+                    title: "Инспектор контейнеров",
+                    subtitle: "Контейнеры приложений, групп и бандлов с именами",
+                    systemImage: "shippingbox.fill",
+                    tint: .brown
+                )
+            }
+            NavigationLink { AppInspectorView() } label: {
+                ActionRowLabel(
+                    title: "Инспектор приложений",
+                    subtitle: "Info.plist, схемы URL и профили provisioning",
+                    systemImage: "doc.badge.gearshape",
+                    tint: .indigo
+                )
+            }
+            NavigationLink { SpringBoardLayoutView() } label: {
+                ActionRowLabel(
+                    title: "Раскладка SpringBoard",
+                    subtitle: "Резервная копия и восстановление домашнего экрана",
+                    systemImage: "square.grid.3x3.fill",
+                    tint: .teal
+                )
+            }
+            NavigationLink { CarrierBundleView() } label: {
+                ActionRowLabel(
+                    title: "Операторские бандлы",
+                    subtitle: "Экспериментальные оверлеи настроек оператора",
+                    systemImage: "antenna.radiowaves.left.and.right",
+                    tint: .green
+                )
+            }
+        }
+    }
+
+    private var gestaltSection: some View {
+        Section(header: CustomSectionHeader(title: "MobileGestalt", icon: "cpu")) {
+            NavigationLink { GestaltView() } label: {
+                ActionRowLabel(
+                    title: "Твики MobileGestalt",
+                    subtitle: "Флаги железа, регион, Dynamic Island, AOD и Apple Intelligence",
+                    systemImage: "cpu.fill",
+                    tint: .purple
+                )
+            }
+            NavigationLink { GestaltPresetsView() } label: {
+                ActionRowLabel(
+                    title: "Рецепты Gestalt",
+                    subtitle: "Готовые и общие пресеты CacheExtra",
+                    systemImage: "sparkles",
+                    tint: .pink
+                )
+            }
+            NavigationLink { SnapshotsView() } label: {
+                ActionRowLabel(
+                    title: "Снапшоты и откат",
+                    subtitle: "Таймлайн изменений MobileGestalt и резервные копии",
+                    systemImage: "clock.arrow.circlepath",
+                    tint: .orange
+                )
+            }
+            NavigationLink { DevicePersonasView() } label: {
+                ActionRowLabel(
+                    title: "Персоны устройств",
+                    subtitle: "Переключение полных профилей CacheExtra",
+                    systemImage: "person.2.badge.gearshape.fill",
+                    tint: .blue
+                )
+            }
+            NavigationLink { KeyCatalogView() } label: {
+                ActionRowLabel(
+                    title: "Каталог ключей",
+                    subtitle: "Все известные ключи MobileGestalt",
+                    systemImage: "key.horizontal.fill",
+                    tint: .gray
+                )
+            }
+            NavigationLink { ConfigView() } label: {
+                ActionRowLabel(
+                    title: "Config Tweaks",
+                    subtitle: "Имя устройства, надзор и подпись экрана блокировки",
+                    systemImage: "doc.badge.gearshape.fill",
+                    tint: .green
+                )
+            }
+            NavigationLink { OperationsView() } label: {
+                ActionRowLabel(
+                    title: "Файловые операции",
+                    subtitle: "Доступ, импорт и перезапись системных файлов",
+                    systemImage: "wrench.and.screwdriver.fill",
+                    tint: .teal
+                )
+            }
+        }
+    }
+
+    private var toolsSection: some View {
+        Section(header: CustomSectionHeader(title: "Инструменты", icon: "wrench.and.screwdriver")) {
+            NavigationLink { KeypadView() } label: {
+                ActionRowLabel(
+                    title: "Dialer Themer",
+                    subtitle: "Замена клавиш и фона набора TelephonyUI",
+                    systemImage: "phone.fill",
+                    tint: .green
+                )
+            }
+            NavigationLink { HardwareView() } label: {
+                ActionRowLabel(
+                    title: "Оборудование",
+                    subtitle: "Батарея, температура, память, накопитель и сеть",
+                    systemImage: "thermometer.medium",
+                    tint: .red
+                )
+            }
+            NavigationLink { WhyNotAppliedView() } label: {
+                ActionRowLabel(
+                    title: "Почему не применилось?",
+                    subtitle: "Пошаговая проверка цепочки применения твиков",
+                    systemImage: "questionmark.circle.fill",
+                    tint: .orange
+                )
+            }
+            NavigationLink { CompatibilityView() } label: {
+                ActionRowLabel(
+                    title: "Совместимость",
+                    subtitle: "Что работает на этой сборке iOS",
+                    systemImage: "checkmark.seal.fill",
+                    tint: .mint
+                )
+            }
+            NavigationLink { AirliftGuideView() } label: {
+                ActionRowLabel(
+                    title: "Гайд по Airlift",
+                    subtitle: "Маршрут через WireGuard и ограничения",
+                    systemImage: "airplane.departure",
+                    tint: .cyan
+                )
+            }
+        }
+    }
+
     private var dataCenterSection: some View {
         Section(header: CustomSectionHeader(title: "Библиотека", icon: "tray.full")) {
             NavigationLink { DataCenterView() } label: {
@@ -965,7 +1144,28 @@ struct ContentView: View {
     }
 
     private var systemLogsSection: some View {
-        Section(header: CustomSectionHeader(title: "Диагностика", icon: "doc.text")) {
+        Section(header: CustomSectionHeader(title: "Диагностика", icon: "stethoscope")) {
+            NavigationLink { DiagnosticsHubView() } label: {
+                ActionRowLabel(
+                    title: "Диагностика и поддержка",
+                    subtitle: "Подпись, доступы, проверка эксплойтов и экспорт пакета",
+                    systemImage: "stethoscope", tint: .blue
+                )
+            }
+            NavigationLink { AccessMatrixView() } label: {
+                ActionRowLabel(
+                    title: "Матрица доступа",
+                    subtitle: "Проверка методов обхода песочницы на устройстве",
+                    systemImage: "square.grid.3x3.fill", tint: .teal
+                )
+            }
+            NavigationLink { CrashLogsView() } label: {
+                ActionRowLabel(
+                    title: "Логи падений",
+                    subtitle: "Краши, паники ядра и jetsam-логи",
+                    systemImage: "xmark.octagon.fill", tint: .red
+                )
+            }
             NavigationLink { LogsView(logger: logger) } label: {
                 ActionRowLabel(
                     title: "Системный журнал",

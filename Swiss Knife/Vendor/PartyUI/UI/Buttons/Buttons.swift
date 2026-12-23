@@ -15,10 +15,20 @@ public struct ButtonLabel: View {
         self.icon = icon
         self.useImage = useImage
     }
+
+    public init(_ text: String, symbol: String, useImage: Bool = false) {
+        self.text = text
+        self.icon = symbol
+        self.useImage = useImage
+    }
     
     public var body: some View {
         HStack {
-            if useImage {
+            if icon == "showMeProgressPlease" {
+                ProgressView()
+                    .frame(width: 20, height: 20, alignment: .center)
+                    .offset(y: 0.5)
+            } else if useImage {
                 Image(icon)
                     .resizable()
                     .scaledToFit()
@@ -38,24 +48,49 @@ public struct ButtonLabel: View {
 public struct NavigationLabel: View {
     var text: String
     var icon: String
+    var footer: String
+    var showChevron: Bool
     
-    public init(text: String, icon: String = "") {
+    public init(text: String, icon: String) {
         self.text = text
         self.icon = icon
+        self.footer = ""
+        self.showChevron = true
+    }
+
+    public init(text: String, symbol: String = "", footer: String = "", showChevron: Bool = true) {
+        self.text = text
+        self.icon = symbol
+        self.footer = footer
+        self.showChevron = showChevron
     }
     
     public var body: some View {
-        HStack {
+        HStack(spacing: 10) {
             if !icon.isEmpty {
                 Image(systemName: icon)
+                    .frame(width: 22, height: 22, alignment: .center)
             }
-            Text(L(text))
-            Spacer()
-            Image(systemName: "chevron.right")
-                .font(.body.weight(.semibold))
-                .foregroundStyle(.tertiary)
-                .imageScale(.small)
+            if footer.isEmpty {
+                Text(L(text))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            } else {
+                VStack(alignment: .leading) {
+                    Text(L(text))
+                    Text(L(footer))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            if showChevron {
+                Image(systemName: "chevron.right")
+                    .font(.body.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .imageScale(.small)
+            }
         }
+        .foregroundStyle(Color(.label))
     }
 }
 

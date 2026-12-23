@@ -38,6 +38,43 @@ public class Alertinator {
         }
     }
     
+    public func prompt(title: String, placeholder: String, showCancel: Bool = true, completion: @escaping (String?) -> Void) {
+        Task { @MainActor in
+            self.presentPrompt(title: title, placeholder: placeholder, text: "", showCancel: showCancel, completion: completion)
+        }
+    }
+
+    public func prompt(title: String, placeholder: String, text: String, showCancel: Bool = true, completion: @escaping (String?) -> Void) {
+        Task { @MainActor in
+            self.presentPrompt(title: title, placeholder: placeholder, text: text, showCancel: showCancel, completion: completion)
+        }
+    }
+
+    public func prompt(title: String, text: String, showCancel: Bool = true, completion: @escaping (String?) -> Void) {
+        Task { @MainActor in
+            self.presentPrompt(title: title, placeholder: "", text: text, showCancel: showCancel, completion: completion)
+        }
+    }
+
+    private func presentPrompt(title: String, placeholder: String, text: String, showCancel: Bool, completion: @escaping (String?) -> Void) {
+        alertController = UIAlertController(title: L(title), message: nil, preferredStyle: .alert)
+        alertController?.addTextField { field in
+            field.placeholder = L(placeholder)
+            field.text = text
+        }
+        if showCancel {
+            alertController?.addAction(UIAlertAction(title: L("Cancel"), style: .cancel) { _ in
+                completion(nil)
+            })
+        }
+        alertController?.addAction(UIAlertAction(title: L("OK"), style: .default) { _ in
+            let field = self.alertController?.textFields?.first
+            completion(field?.text)
+        })
+        alertController?.view.tintColor = UIColor(named: "AccentColor")
+        self.present(alertController!)
+    }
+
     public func prompt(title: String, placeholder: String, showCancel: Bool = true, completion: @escaping (String?) async -> Void) {
         Task { @MainActor in
             alertController = UIAlertController(title: L(title), message: nil, preferredStyle: .alert)

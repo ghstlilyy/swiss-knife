@@ -17,6 +17,13 @@ public struct CompactAlert: View {
         self.text = text
         self.color = color
     }
+
+    public init(title: String = "", symbol: String = "", text: String, color: Color = Color.accentColor) {
+        self.title = title
+        self.icon = symbol
+        self.text = text
+        self.color = color
+    }
     
     public var body: some View {
         HStack(spacing: 10) {
@@ -51,6 +58,13 @@ public struct PlainAlert: View {
     public init(title: String = "", icon: String = "", text: String, color: Color = Color.accentColor) {
         self.title = title
         self.icon = icon
+        self.text = text
+        self.color = color
+    }
+
+    public init(title: String = "", symbol: String = "", text: String, color: Color = Color.accentColor) {
+        self.title = title
+        self.icon = symbol
         self.text = text
         self.color = color
     }

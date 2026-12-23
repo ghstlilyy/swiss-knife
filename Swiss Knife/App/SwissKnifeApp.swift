@@ -50,6 +50,7 @@ struct SwissKnifeApp: App {
                 .id(selectedAppLanguage)
                 .environment(\.locale, Locale(identifier: AppLocalization.selectedLanguageCode))
                 .environmentObject(mgr)
+                .environmentObject(DiggerManager.shared)
                 .overlay {
                     if mgr.showrespring {
                         RespringView()

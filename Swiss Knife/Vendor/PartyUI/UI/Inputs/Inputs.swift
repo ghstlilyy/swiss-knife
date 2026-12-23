@@ -82,6 +82,17 @@ public struct PlainToggle: View {
         self.minSupportedVersion = minSupportedVersion
         self.maxSupportedVersion = maxSupportedVersion
     }
+
+    public init(_ text: String, icon: String = "", infoType: ToggleInfoType = .none, infoTitle: String = "Information", infoMessage: String = "", minVrs: Double = 0.0, maxVrs: Double = 100.0, isOn: Binding<Bool>) {
+        self.text = text
+        self.icon = icon
+        self.infoType = infoType
+        self.infoTitle = infoTitle
+        self.infoMessage = infoMessage
+        self._isOn = isOn
+        self.minSupportedVersion = minVrs
+        self.maxSupportedVersion = maxVrs
+    }
     
     public var body: some View {
         if doubleSystemVersion() >= minSupportedVersion && doubleSystemVersion() <= maxSupportedVersion {

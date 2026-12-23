@@ -13,6 +13,11 @@ public struct HeaderLabel: View {
         self.text = text
         self.icon = icon
     }
+
+    public init(_ label: String, symbol: String) {
+        self.text = label
+        self.icon = symbol
+    }
     
     public var body: some View {
         HStack {

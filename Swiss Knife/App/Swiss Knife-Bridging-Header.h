@@ -11,6 +11,7 @@
 #import <Foundation/Foundation.h>
 #import <CoreFoundation/CoreFoundation.h>
 #import <zlib.h>
+#import "../Core/Archive/libarchive.h"
 
 typedef struct CF_BRIDGED_TYPE(id) __SecTask *SecTaskRef;
 
@@ -61,6 +62,11 @@ void SwissKnifeClearIconCache(void);
 
 @interface UIDevice (Private)
 + (BOOL)_hasHomeButton;
+@end
+
+@interface LSApplicationWorkspace : NSObject
++ (instancetype)defaultWorkspace;
+- (bool)openApplicationWithBundleID:(NSString *)bundleID;
 @end
 
 void test(NSString *path);

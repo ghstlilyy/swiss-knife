@@ -520,6 +520,9 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lsqlite3",
+					"-larchive",
+					"-framework",
+					"CoreServices",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.swissknife;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -608,6 +611,9 @@
 				OTHER_LDFLAGS = (
 					"$(inherited)",
 					"-lsqlite3",
+					"-larchive",
+					"-framework",
+					"CoreServices",
 				);
 				PRODUCT_BUNDLE_IDENTIFIER = com.swissknife;
 				PRODUCT_NAME = "$(TARGET_NAME)";
