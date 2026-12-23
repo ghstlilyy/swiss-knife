@@ -347,7 +347,6 @@ extension PasscodeView {
     func deleteTelephonyCache() async {
         let result = await Task.detached { () -> Result<Int, Error> in
             let fm = FileManager.default
-            let canonicalRoot = "/var/mobile/Library/Caches"
 
             func deleteContents(ofDirectory directory: String) throws -> Int {
                 guard let enumerator = fm.enumerator(atPath: directory) else {
@@ -370,11 +369,9 @@ extension PasscodeView {
                 return removedCount
             }
 
-            let perform: (String, String) throws -> Int = { canonicalRoot, accessibleRoot in
+            let perform: (String, String) throws -> Int? = { accessibleRoot, _ in
                 let resolved = self.resolveExistingCacheDirectories(fileManager: fm, cachesRoot: accessibleRoot, createIfMissing: false)
-                guard resolved.anyExisted else {
-                    throw NSError(domain: "PasscodeThemeError", code: 414, userInfo: [NSLocalizedDescriptionKey: L("Кэш TelephonyUI пуст или не найден")])
-                }
+                guard resolved.anyExisted else { return nil }
 
                 var removedCount = 0
                 var firstError: Error?
@@ -390,37 +387,25 @@ extension PasscodeView {
                     }
                 }
                 if let firstError { throw firstError }
-                guard removedCount > 0 else {
-                    throw NSError(domain: "PasscodeThemeError", code: 413, userInfo: [NSLocalizedDescriptionKey: L("В TelephonyUI не найдено файлов для удаления.")])
-                }
                 return removedCount
             }
 
-            do {
-                let removed: Int
-                if PasscodeCombinedConstants.isEscapeMode {
-                    removed = try PasscodeThemeManager.withEscapeAccess(targetPath: canonicalRoot) { accessibleRoot in
-                        try perform(canonicalRoot, accessibleRoot)
-                    }
-                } else if PasscodeCombinedConstants.isWorseQueryMode {
-                    removed = try PosterManager.withWorseQueryAccess(path: canonicalRoot, createDir: false) {
-                        try perform(canonicalRoot, canonicalRoot)
-                    }
-                } else if PasscodeCombinedConstants.isHotd0gMode {
-                    removed = try Hotd0gEngine.withAccess(path: canonicalRoot, requireWritable: true) { accessibleRoot in
-                        try perform(canonicalRoot, accessibleRoot)
-                    }
-                } else if PasscodeCombinedConstants.isKFDMode {
-                    removed = try KFDEngine.withAccess(path: canonicalRoot, requireWritable: true) { accessibleRoot in
-                        try perform(canonicalRoot, accessibleRoot)
-                    }
-                } else {
-                    removed = try perform(canonicalRoot, canonicalRoot)
+            let aggregate = PasscodeThemeManager.withPasscodeCacheRoots(
+                requireWritable: true,
+                isSufficient: { $0 > 0 },
+                body: perform
+            )
+            if !aggregate.values.isEmpty {
+                let removed = aggregate.values.reduce(0, +)
+                if removed > 0 {
+                    return .success(removed)
                 }
-                return .success(removed)
-            } catch {
-                return .failure(error)
+                return .failure(NSError(domain: "PasscodeThemeError", code: 413, userInfo: [NSLocalizedDescriptionKey: L("В TelephonyUI не найдено файлов для удаления.")]))
             }
+            if let first = aggregate.errors.first {
+                return .failure(NSError(domain: "PasscodeThemeError", code: 414, userInfo: [NSLocalizedDescriptionKey: first]))
+            }
+            return .failure(NSError(domain: "PasscodeThemeError", code: 414, userInfo: [NSLocalizedDescriptionKey: L("Кэш TelephonyUI пуст или не найден")]))
         }.value
 
         switch result {
@@ -814,14 +799,11 @@ extension PasscodeView {
 
         let result = await Task.detached { () -> (written: Int, failed: Int, firstError: String?) in
             let fm = FileManager.default
-            let canonicalRoot = "/var/mobile/Library/Caches"
             let sortedKeys = activeKeys.sorted { (Int($0.key) ?? 99) < (Int($1.key) ?? 99) }
 
-            let perform: (String, String) throws -> (written: Int, failed: Int, firstError: String?) = { canonicalRoot, accessibleRoot in
+            let perform: (String, String) throws -> (written: Int, failed: Int, firstError: String?)? = { accessibleRoot, canonicalRoot in
                 let resolvedCaches = self.resolveExistingCacheDirectories(fileManager: fm, cachesRoot: accessibleRoot, createIfMissing: false)
-                guard resolvedCaches.anyExisted else {
-                    throw NSError(domain: "PasscodeThemeError", code: 414, userInfo: [NSLocalizedDescriptionKey: L("Кэш TelephonyUI пуст или не найден")])
-                }
+                guard resolvedCaches.anyExisted else { return nil }
 
                 var writeItems: [(key: String, canonicalPath: String, accessiblePath: String, data: Data)] = []
                 for accessibleCachePath in resolvedCaches.paths {
@@ -867,28 +849,30 @@ extension PasscodeView {
                 return (written, failed, firstError)
             }
 
-            do {
-                if PasscodeCombinedConstants.isEscapeMode {
-                    return try PasscodeThemeManager.withEscapeAccess(targetPath: canonicalRoot) { accessibleRoot in
-                        try perform(canonicalRoot, accessibleRoot)
-                    }
-                }
-                if PasscodeCombinedConstants.isHotd0gMode {
-                    return try Hotd0gEngine.withAccess(path: canonicalRoot, requireWritable: true) { accessibleRoot in
-                        try perform(canonicalRoot, accessibleRoot)
-                    }
-                }
-                if PasscodeCombinedConstants.isKFDMode {
-                    return try KFDEngine.withAccess(path: canonicalRoot, requireWritable: true) { accessibleRoot in
-                        try perform(canonicalRoot, accessibleRoot)
-                    }
-                }
-                return try PosterManager.withWorseQueryAccess(path: canonicalRoot, createDir: false) {
-                    try perform(canonicalRoot, canonicalRoot)
-                }
-            } catch {
-                return (0, 1, error.localizedDescription)
+            let aggregate = PasscodeThemeManager.withPasscodeCacheRoots(
+                requireWritable: true,
+                isSufficient: { $0.written > 0 && $0.failed == 0 },
+                body: perform
+            )
+            var written = 0
+            var failed = 0
+            var firstError: String?
+            for outcome in aggregate.values {
+                written += outcome.written
+                failed += outcome.failed
+                if firstError == nil { firstError = outcome.firstError }
             }
+            if !aggregate.values.isEmpty {
+                return (written, failed, firstError)
+            }
+            if !aggregate.errors.isEmpty {
+                let message = aggregate.errors.joined(separator: "; ")
+                DispatchQueue.main.async {
+                    globallogger.log(L("[%@] Ошибка доступа к кэшу код-пароля: %@", engine, message))
+                }
+                return (0, 1, message)
+            }
+            return (0, 1, L("Кэш TelephonyUI пуст или не найден"))
         }.value
 
         await MainActor.run {

@@ -490,13 +490,30 @@ struct PasscodeView: View {
         processing = true
         statusMessage = L("Загрузка из TelephonyUI...")
         Task {
-            let resolvedCaches = resolveExistingCacheDirectories(fileManager: FileManager.default, createIfMissing: false)
+            let fileManager = FileManager.default
             var extracted: [String: Data] = [:]
-            for cachePath in resolvedCaches.paths {
-                let dirKeys = scanKeysFromDirectory(cachePath)
-                for (k, v) in dirKeys where extracted[k] == nil {
-                    extracted[k] = v
+            let aggregate = PasscodeThemeManager.withPasscodeCacheRoots(
+                requireWritable: false,
+                isSufficient: { $0 > 0 }
+            ) { accessibleRoot, _ in
+                let resolvedCaches = self.resolveExistingCacheDirectories(
+                    fileManager: fileManager,
+                    cachesRoot: accessibleRoot,
+                    createIfMissing: false
+                )
+                guard resolvedCaches.anyExisted else { return nil }
+                var added = 0
+                for cachePath in resolvedCaches.paths {
+                    let dirKeys = self.scanKeysFromDirectory(cachePath)
+                    for (k, v) in dirKeys where extracted[k] == nil {
+                        extracted[k] = v
+                        added += 1
+                    }
                 }
+                return added
+            }
+            if let firstError = aggregate.errors.first {
+                globallogger.log(L("[Код-пароль] Не удалось загрузить текущие клавиши из TelephonyUI: %@", firstError))
             }
 
             guard !extracted.isEmpty else {

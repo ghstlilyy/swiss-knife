@@ -5,6 +5,7 @@ import PhotosUI
 import Combine
 import UniformTypeIdentifiers
 import Compression
+import Darwin
 import AirliftFFI
 
 
@@ -17,6 +18,7 @@ import PhotosUI
 import Combine
 import UniformTypeIdentifiers
 import Compression
+import Darwin
 import AirliftFFI
 
 final class HapticThrottler {
@@ -512,6 +514,196 @@ final class PasscodeThemeManager: ObservableObject {
         }
         defer { BQEndEscape(handle) }
         return try body(link)
+    }
+
+    /// Проверяет, что текущий процесс может напрямую читать/писать каталог без
+    /// sandbox-расширения (например, при установке через TrollStore с
+    /// com.apple.private.security.no-sandbox).
+    nonisolated private static func directCacheAccessWorks(targetPath: String, requireWritable: Bool) -> Bool {
+        let fm = FileManager.default
+        var st = stat()
+        guard stat(targetPath, &st) == 0, (st.st_mode & S_IFMT) == S_IFDIR else { return false }
+        guard fm.isReadableFile(atPath: targetPath) else { return false }
+        guard requireWritable else { return true }
+
+        let probe = (targetPath as NSString).appendingPathComponent(".swissknife_probe_\(getpid())")
+        unlink(probe)
+        let fd = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600)
+        guard fd >= 0 else { return false }
+        close(fd)
+        unlink(probe)
+        return true
+    }
+
+    /// Открывает доступ к /var/mobile/Library/Caches выбранным движком, а если
+    /// движок не смог выдать доступ, но прямое чтение/запись уже разрешены
+    /// (TrollStore/no-sandbox), работает напрямую с каноническим путём.
+    nonisolated static let canonicalCachesRoot = "/var/mobile/Library/Caches"
+
+    /// На iOS 26/27 кэш TelephonyUI может находиться в контейнере данных
+    /// приложения «Телефон» (com.apple.mobilephone), а не в общем
+    /// /var/mobile/Library/Caches. Возвращает канонический путь Library/Caches
+    /// этого контейнера, если движок умеет его найти.
+    nonisolated private static func mobilePhoneContainerCachesRoot() -> String? {
+        let engine = PasscodeCombinedConstants.currentEngine
+        var container: String?
+        switch engine {
+        case "Escape":
+            guard BQCoreInit() else { return nil }
+            var findError: NSString?
+            if let found = BQFindMobilePhoneContainer(&findError), !found.isEmpty {
+                container = found
+            }
+        case "WorseQuery":
+            container = PosterManager.resolveMobilePhoneContainerPath()
+        default:
+            return nil
+        }
+        if container == nil || container?.isEmpty == true {
+            container = directMobilePhoneContainerPath()
+        }
+        guard let container, !container.isEmpty else { return nil }
+        let standardized = (container as NSString).standardizingPath
+        return (standardized as NSString).appendingPathComponent("Library/Caches")
+    }
+
+    /// Прямой поиск контейнера com.apple.mobilephone без sandbox-расширения
+    /// (работает при установке через TrollStore с no-sandbox).
+    nonisolated private static func directMobilePhoneContainerPath() -> String? {
+        let fm = FileManager.default
+        let roots = [
+            "/var/mobile/Containers/Data/Application",
+            "/var/containers/Data/System",
+            "/var/mobile/Containers/Data/InternalDaemon",
+            "/var/mobile/Containers/Data/PluginKitPlugin"
+        ]
+        let metadataName = ".com.apple.mobile_container_manager.metadata.plist"
+        for root in roots {
+            guard let entries = try? fm.contentsOfDirectory(atPath: root) else { continue }
+            for entry in entries.prefix(600) {
+                let containerPath = (root as NSString).appendingPathComponent(entry)
+                let metadataURL = URL(fileURLWithPath: containerPath).appendingPathComponent(metadataName)
+                if let data = try? Data(contentsOf: metadataURL),
+                   let plist = try? PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any],
+                   (plist["MCMMetadataIdentifier"] as? String) == "com.apple.mobilephone" {
+                    let caches = (containerPath as NSString).appendingPathComponent("Library/Caches")
+                    if directCacheAccessWorks(targetPath: caches, requireWritable: false) {
+                        return containerPath
+                    }
+                }
+            }
+        }
+        return nil
+    }
+
+    /// Выполняет body для каждого каталога кэша TelephonyUI: сначала общий
+    /// /var/mobile/Library/Caches, а если он не дал результата —
+    /// Library/Caches контейнера com.apple.mobilephone. body возвращает nil,
+    /// если в переданном корне нет TelephonyUI.
+    nonisolated static func withPasscodeCacheRoots<T>(
+        requireWritable: Bool,
+        isSufficient: (T) -> Bool = { _ in true },
+        body: (String, String) throws -> T?
+    ) -> (values: [T], errors: [String]) {
+        var roots = [canonicalCachesRoot]
+        var values: [T] = []
+        var errors: [String] = []
+        var index = 0
+        var triedMobilePhone = false
+
+        while index < roots.count {
+            let canonicalRoot = roots[index]
+            index += 1
+            do {
+                let value = try withPasscodeCacheAccess(
+                    targetPath: canonicalRoot,
+                    requireWritable: requireWritable
+                ) { accessibleRoot in
+                    try body(accessibleRoot, canonicalRoot)
+                }
+                if let value {
+                    values.append(value)
+                }
+            } catch {
+                let message = "\(canonicalRoot): \(error.localizedDescription)"
+                errors.append(message)
+                DispatchQueue.main.async {
+                    globallogger.log(L("[Код-пароль] Не удалось открыть доступ к %@: %@", canonicalRoot, error.localizedDescription))
+                }
+            }
+
+            if index == roots.count, !triedMobilePhone {
+                triedMobilePhone = true
+                let alreadySufficient = values.contains(where: isSufficient)
+                if !alreadySufficient,
+                   let mobileRoot = mobilePhoneContainerCachesRoot(),
+                   mobileRoot != canonicalCachesRoot,
+                   !roots.contains(mobileRoot) {
+                    DispatchQueue.main.async {
+                        globallogger.log(L("[Код-пароль] Кэш TelephonyUI в общем каталоге не сработал, проверяю контейнер MobilePhone: %@", mobileRoot))
+                    }
+                    roots.append(mobileRoot)
+                } else if !alreadySufficient {
+                    DispatchQueue.main.async {
+                        globallogger.log(L("[Код-пароль] Контейнер MobilePhone с кэшем TelephonyUI не найден."))
+                    }
+                }
+            }
+        }
+        return (values, errors)
+    }
+
+    nonisolated static func withPasscodeCacheAccess<T>(
+        targetPath: String = "/var/mobile/Library/Caches",
+        requireWritable: Bool = true,
+        body: (String) throws -> T
+    ) throws -> T {
+        let engine = PasscodeCombinedConstants.currentEngine
+        let isAccessError: (Error) -> Bool = { error in
+            if error is PosterWorseQueryError { return true }
+            let ns = error as NSError
+            return ns.domain == "PasscodeThemeError" && (ns.code == 420 || ns.code == 421)
+        }
+
+        do {
+            switch engine {
+            case "Escape":
+                return try withEscapeAccess(targetPath: targetPath, body: body)
+            case "WorseQuery":
+                return try PosterManager.withWorseQueryAccess(
+                    path: targetPath,
+                    createDir: false,
+                    requireWritable: requireWritable
+                ) {
+                    try body(targetPath)
+                }
+            case "hotd0g":
+                return try Hotd0gEngine.withAccess(
+                    path: targetPath,
+                    createDir: false,
+                    requireWritable: requireWritable,
+                    body: body
+                )
+            case "KFD":
+                return try KFDEngine.withAccess(
+                    path: targetPath,
+                    createDir: false,
+                    requireWritable: requireWritable,
+                    body: body
+                )
+            default:
+                return try body(targetPath)
+            }
+        } catch {
+            let supportsDirectFallback = engine == "Escape" || engine == "WorseQuery"
+            guard supportsDirectFallback,
+                  isAccessError(error),
+                  directCacheAccessWorks(targetPath: targetPath, requireWritable: requireWritable) else {
+                throw error
+            }
+            globallogger.log(L("[Код-пароль] %@ не выдал доступ к %@ (%@); используется прямой доступ из приложения.", engine, targetPath, error.localizedDescription))
+            return try body(targetPath)
+        }
     }
 
     nonisolated private static func backupURL(for targetPath: String, in directory: URL) -> URL {

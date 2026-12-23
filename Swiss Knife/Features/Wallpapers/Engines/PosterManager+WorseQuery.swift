@@ -460,42 +460,82 @@ extension PosterManager {
         return .wpKit
     }
 
-    nonisolated private static func acquireWorseQueryHandle(path: String, group: String, createDir: Bool) -> Int64 {
+    nonisolated private static func worseQueryFlagOrder(for path: String) -> [Bool] {
         let preferAlt = normalizedContainerPath(path).contains("/var/mobile/Containers/Shared/AppGroup") && ProcessInfo.processInfo.operatingSystemVersion.majorVersion == 26
-        var handle = worse_query(path, group, preferAlt, createDir)
-        if handle < 0 {
-            handle = worse_query(path, group, !preferAlt, createDir)
-        }
-        return handle
+        return [preferAlt, !preferAlt]
     }
 
-    nonisolated static func withWorseQueryAccess<T>(path: String, createDir: Bool = false, body: () throws -> T) throws -> T {
+    nonisolated static func withWorseQueryAccess<T>(path: String, createDir: Bool = false, requireWritable: Bool = true, body: () throws -> T) throws -> T {
         guard let group = Self.resolveWorseQueryAppGroup() else {
             throw PosterWorseQueryError.missingAppGroup
         }
-        return try Self.withTargetAccess(path: path, group: group, createDir: createDir, body: body)
+        return try Self.withTargetAccess(path: path, group: group, createDir: createDir, requireWritable: requireWritable, body: body)
+    }
+
+    nonisolated private static func canCreateProbeFile(inDirectory directory: String) -> Bool {
+        let probe = (directory as NSString).appendingPathComponent(".worsequery_probe_\(UUID().uuidString)")
+        unlink(probe)
+        let fd = open(probe, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600)
+        guard fd >= 0 else { return false }
+        close(fd)
+        unlink(probe)
+        return true
+    }
+
+    nonisolated private static func pathIsAccessible(_ path: String, requireWritable: Bool, allowMissing: Bool) -> Bool {
+        var st = stat()
+        if stat(path, &st) != 0 {
+            guard allowMissing, errno == ENOENT else { return false }
+            let parent = (path as NSString).deletingLastPathComponent
+            guard !parent.isEmpty else { return false }
+            guard let dir = opendir(parent) else { return false }
+            closedir(dir)
+            return !requireWritable || canCreateProbeFile(inDirectory: parent)
+        }
+
+        guard FileManager.default.isReadableFile(atPath: path) else { return false }
+        guard requireWritable else { return true }
+        if (st.st_mode & S_IFMT) == S_IFDIR {
+            return canCreateProbeFile(inDirectory: path)
+        }
+        let fd = open(path, O_RDWR | O_CLOEXEC)
+        guard fd >= 0 else { return false }
+        close(fd)
+        return true
     }
 
     nonisolated private static func withTargetAccess<T>(path: String, group: String, createDir: Bool = true, requireWritable: Bool = true, body: () throws -> T) throws -> T {
         ExploitLog.debug("WorseQuery", "Запрос доступа к \(path) (группа \(group)).", category: .system)
-        let handle = acquireWorseQueryHandle(path: path, group: group, createDir: createDir)
-        guard handle >= 0 else {
-            ExploitLog.error("WorseQuery", "worse_query не выдал доступ к \(path) (код \(handle)).", category: .system)
-            throw PosterWorseQueryError.grantFailed(code: handle, target: path, group: group)
-        }
-        defer {
-            worse_query_release(handle)
-            ExploitLog.debug("WorseQuery", "Дескриптор доступа освобождён для \(path).", category: .system)
+        var grantedHandle: Int64 = -1
+        var lastCode: Int64 = -1
+        var rejectedByAccessCheck = false
+
+        for preferAlt in worseQueryFlagOrder(for: path) {
+            let handle = worse_query(path, group, preferAlt, createDir)
+            lastCode = handle
+            guard handle >= 0 else { continue }
+
+            if !Self.pathIsAccessible(path, requireWritable: requireWritable, allowMissing: createDir) {
+                rejectedByAccessCheck = true
+                ExploitLog.debug("WorseQuery", "Флаги (\(preferAlt ? "alt" : "default")) не открыли доступ к \(path) (errno \(errno)), пробую следующий вариант.", category: .system)
+                worse_query_release(handle)
+                continue
+            }
+            grantedHandle = handle
+            break
         }
 
-        let fm = FileManager.default
-        if fm.fileExists(atPath: path) {
-            let readable = fm.isReadableFile(atPath: path)
-            let writable = !requireWritable || fm.isWritableFile(atPath: path)
-            if !readable || !writable {
+        guard grantedHandle >= 0 else {
+            if rejectedByAccessCheck {
                 ExploitLog.error("WorseQuery", "Путь \(path) недоступен для \(requireWritable ? "записи" : "чтения").", category: .system)
                 throw PosterWorseQueryError.notReadableOrWritable(target: path, group: group)
             }
+            ExploitLog.error("WorseQuery", "worse_query не выдал доступ к \(path) (код \(lastCode)).", category: .system)
+            throw PosterWorseQueryError.grantFailed(code: lastCode, target: path, group: group)
+        }
+        defer {
+            worse_query_release(grantedHandle)
+            ExploitLog.debug("WorseQuery", "Дескриптор доступа освобождён для \(path).", category: .system)
         }
 
         do {
