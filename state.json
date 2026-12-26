@@ -1,0 +1,12 @@
+{
+ "fork-voody139": {
+  "base": "57c215f2e1890bf61b896ae6b4b21cf3c1b06ff5",
+  "errors": [
+   "/Users/runner/work/swiss-knife/swiss-knife/Swiss Knife/Features/FileManager/Digger/Viewers/Plist/PlistViewer.swift:92:36: error: 'buildIf' is only available in iOS 16.0 or newer",
+   "/Users/runner/work/swiss-knife/swiss-knife/Swiss Knife/Features/FileManager/Digger/Viewers/Plist/PlistViewer.swift:110:17: error: 'buildIf' is only available in iOS 16.0 or newer",
+   "** ARCHIVE FAILED **"
+  ],
+  "sha": "5e1a640b3c13ed98bc8aef618715b01c7a0ea8bc",
+  "status": "fail"
+ }
+}
